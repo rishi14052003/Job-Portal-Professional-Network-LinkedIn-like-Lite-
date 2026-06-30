@@ -108,10 +108,12 @@ export default function Signin() {
         navigate('/details', { replace: true });
       }
     } catch (err) {
-      if (err.response?.status === 404) setError('User not registered');
-      else if (err.response?.status === 401) setError('Password incorrect');
-      else setError('Login failed');
-      setErrorFields({ email: true, password: true });
+      const status = err.response?.status;
+      if (status === 404) setError('User not registered');
+      else if (status === 401) setError('Password incorrect');
+      else if (status === 503) setError('Sign-in is temporarily unavailable. Please try again later.');
+      else setError('Cannot reach the sign-in service. Please try again.');
+      setErrorFields({ email: status === 404, password: status === 401 });
     }
   };
 
