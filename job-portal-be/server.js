@@ -18,6 +18,9 @@ app.use('/api/jobs', jobRoutes)
 app.get('/', (req, res) => res.send('<h3>Workaholic Backend API is running</h3>'))
 app.use((err, req, res, next) => {
   console.error(err)
+  if (['ECONNREFUSED', 'ETIMEDOUT', 'ENOTFOUND'].includes(err.code)) {
+    return res.status(503).json({ success: false, message: 'The database is unavailable. Please try again later.' })
+  }
   res.status(500).json({ success: false, message: 'Internal Server Error' })
 })
 const PORT = process.env.PORT || 5000

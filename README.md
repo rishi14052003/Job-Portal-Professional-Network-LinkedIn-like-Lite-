@@ -109,10 +109,7 @@ npm run dev
 cd job-portal-fe
 npm install
 
-# Configure API endpoint
-echo "VITE_APP_BASE_URL=http://localhost:5000" > .env
-
-# Start the frontend
+# Start the frontend. Vite forwards /api to the local backend on port 5000.
 npm start
 ```
 
@@ -186,7 +183,9 @@ NODE_ENV=development
 
 #### Frontend (.env)
 ```env
-VITE_APP_BASE_URL=http://localhost:5000
+# Leave empty for local development or a deployment serving /api on the same origin.
+# For a separately hosted API, set its origin in the deployment environment.
+VITE_APP_BASE_URL=
 ```
 
 ## 🎯 API Endpoints
