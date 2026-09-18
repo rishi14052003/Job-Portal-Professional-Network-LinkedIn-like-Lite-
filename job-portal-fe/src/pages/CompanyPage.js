@@ -97,33 +97,23 @@ export default function CompanyPage() {
       return;
     }
 
-    if (editingJobId) {
-      try {
-        setUpdateLoading(true);
+    setUpdateLoading(true);
+    try {
+      if (editingJobId) {
         await axios.put(`${BASE_URL}/api/jobs/${editingJobId}`, { title, description, location, user_email: user.user_email });
         setSuccessMessage('Job updated successfully!');
         setEditingJobId(null);
-      } 
-      catch {
-        setErrorMessage('Update failed.');
-      } 
-      finally {
-        setUpdateLoading(false);
-        fetchJobs();
-        clearMessages();
-        setTitle(''); setDescription(''); setLocation('');
-      }
-    } else {
-      try {
+      } else {
         await axios.post(`${BASE_URL}/api/jobs/create`, { user_email: user.user_email, title, description, location });
         setSuccessMessage('Job posted successfully!');
-        fetchJobs();
-      } catch {
-        setErrorMessage('Failed to post job.');
-      } finally {
-        clearMessages();
-        setTitle(''); setDescription(''); setLocation('');
       }
+      setTitle(''); setDescription(''); setLocation('');
+      await fetchJobs();
+    } catch {
+      setErrorMessage(editingJobId ? 'Update failed.' : 'Failed to post job.');
+    } finally {
+      setUpdateLoading(false);
+      clearMessages();
     }
   };
 
@@ -161,12 +151,13 @@ export default function CompanyPage() {
     const { applicationId, action } = confirmRespond;
     if (!applicationId || !action) return;
     try {
-      await axios.put(`${BASE_URL}/api/jobs/applications/${applicationId}/respond`, { action });
+      const { data } = await axios.put(`${BASE_URL}/api/jobs/applications/${applicationId}/respond`, { action });
       const jobId = Object.keys(jobsApplicants).find(k => (jobsApplicants[k] || []).some(a => a.applicationId === applicationId));
       if (jobId) fetchApplicants(jobId);
-      setSuccessMessage(`Application ${action}ed successfully.`);
-    } catch {
-      setErrorMessage('Response failed.');
+      setSuccessMessage(data.message);
+    } catch (err) {
+      setErrorMessage(err.response?.data?.message || 'Response failed.');
+      if (expandedJobId) fetchApplicants(expandedJobId);
     } finally {
       setConfirmRespond({ applicationId: null, action: null });
       clearMessages();
@@ -348,7 +339,7 @@ export default function CompanyPage() {
                                       Status: <span className={`status-badge status-${app.status}`}>{app.status}</span>
                                     </div>
                                   </div>
-                                  {app.status === 'pending' && (
+                                  {['pending', 'reviewing'].includes(app.status) && (
                                     <div className="applicant-actions">
                                       {confirmRespond.applicationId === app.applicationId ? (
                                         <div className="confirm-boxfree">

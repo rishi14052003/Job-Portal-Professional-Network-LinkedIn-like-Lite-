@@ -2370,12 +2370,14 @@ align-items: center;
   color: #92400e;
 }
 
-.status-accept {
+.status-accept,
+.status-accepted {
   background-color: #d1fae5;
   color: #065f46;
 }
 
-.status-reject {
+.status-reject,
+.status-rejected {
   background-color: #fee2e2;
   color: #991b1b;
 }
