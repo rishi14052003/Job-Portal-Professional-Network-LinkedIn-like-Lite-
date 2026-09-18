@@ -1,15 +1,27 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
-import { useDispatch, useSelector } from 'react-redux';
+import { useSelector } from 'react-redux';
 import { User, Briefcase } from 'lucide-react';
-import { addAppliedJob, removeAppliedJob } from '../redux/userSlice';
 import '../design/style.css';
 
 const BASE_URL = import.meta.env.VITE_APP_BASE_URL;
 
+const statusLabels = {
+	pending: 'Pending',
+	reviewing: 'Under review',
+	accepted: 'Accepted',
+	accept: 'Accepted',
+	rejected: 'Rejected',
+	reject: 'Rejected',
+	withdrawn: 'Withdrawn',
+};
+
+function statusLabel(status) {
+	return statusLabels[status] || 'Status unavailable';
+}
+
 export default function FreelancerPage() {
-	const dispatch = useDispatch();
 	const navigate = useNavigate();
 	const user = useSelector(state => state.user);
 	const [jobs, setJobs] = useState([]);
@@ -20,130 +32,87 @@ export default function FreelancerPage() {
 		limit: 10,
 	});
 	const [applyingJobIds, setApplyingJobIds] = useState([]);
-	const [userApplications, setUserApplications] = useState({});
-	const [checkingStatusIds, setCheckingStatusIds] = useState([]);
+	const [applications, setApplications] = useState([]);
+	const [applicationsState, setApplicationsState] = useState('loading');
+	const [refreshCount, setRefreshCount] = useState(0);
 	const [showAppliedOverlay, setShowAppliedOverlay] = useState(false);
 	const [withdrawConfirm, setWithdrawConfirm] = useState(null);
 	const [errorMessage, setErrorMessage] = useState('');
 
-	const fetchJobs = useCallback((page = 1, limit = 10) => {
-		axios.get(`${BASE_URL}/api/jobs?page=${page}&limit=${limit}`)
-			.then(res => {
-				setJobs(res.data.jobs || []);
-				setPagination({
-					currentPage: res.data.currentPage || 1,
-					totalPages: res.data.totalPages || 1,
-					totalJobs: res.data.totalJobs || 0,
-					limit: res.data.limit || 10,
-				});
-			})
-			.catch(err => console.error(err));
-	}, []);
-
-	const fetchUserApplications = useCallback(() => {
-		const email = user?.user_email;
-		if (!email) return;
-		axios.get(`${BASE_URL}/api/jobs/freelancer/${email}/applications`)
-			.then(res => {
-				const map = {};
-				(res.data.applications || []).forEach(a => {
-					map[a.job_id] = a;
-				});
-				setUserApplications(map);
-				try {
-					const appliedIds = Object.keys(map).map(k => Number(k));
-					appliedIds.forEach(id => {
-						try { dispatch(addAppliedJob(id)); } catch (e) { }
-					});
-				} catch (e) { }
-			})
-			.catch(err => console.error(err));
-	}, [user?.user_email, dispatch]);
+	const email = user.user_email;
+	const { currentPage, limit } = pagination;
 
 	useEffect(() => {
-		if (!user?.user_email) return;
-		fetchJobs(pagination.currentPage, pagination.limit);
-		fetchUserApplications();
-	}, [user, fetchJobs, fetchUserApplications, navigate, pagination.currentPage, pagination.limit]);
+		const controller = new AbortController();
+		axios.get(`${BASE_URL}/api/jobs`, { params: { page: currentPage, limit }, signal: controller.signal })
+			.then(({ data }) => {
+				setJobs(data.jobs);
+				setPagination(prev => ({ ...prev, totalPages: data.totalPages, totalJobs: data.totalJobs }));
+			})
+			.catch(err => {
+				if (!axios.isCancel(err)) setErrorMessage('Could not load job listings.');
+			});
+		return () => controller.abort();
+	}, [currentPage, limit]);
 
+	useEffect(() => {
+		if (!email) return;
+		const controller = new AbortController();
+		setApplicationsState('loading');
+		axios.get(`${BASE_URL}/api/jobs/freelancer/${encodeURIComponent(email)}/applications`, { signal: controller.signal })
+			.then(({ data }) => {
+				setApplications(data.applications);
+				setApplicationsState('ready');
+			})
+			.catch(err => {
+				if (!axios.isCancel(err)) setApplicationsState('error');
+			});
+		return () => controller.abort();
+	}, [email, refreshCount]);
+
+	const refreshApplications = () => setRefreshCount(count => count + 1);
+	const applicationsByJob = new Map(applications.map(app => [app.job_id, app]));
 	const handleProfileClick = () => navigate('/freelancer');
 
-	const handleApply = jobId => {
-		if (!user.user_email) return;
-		const appliedJobs = Array.isArray(user.appliedJobs) ? user.appliedJobs : [];
-		if (appliedJobs.includes(jobId) || (userApplications[jobId] && userApplications[jobId].status)) return;
-		setApplyingJobIds(prev => [...prev, jobId]);
-		axios.post(`${BASE_URL}/api/jobs/apply`, { user_email: user.user_email, job_id: jobId })
-			.then(() => {
-				dispatch(addAppliedJob(jobId));
-				setUserApplications(prev => ({
-					...prev,
-					[jobId]: { job_id: jobId, user_email: user.user_email, status: 'pending' }
-				}));
-			})
-			.catch(err => console.error(err))
-			.finally(() => setApplyingJobIds(prev => prev.filter(id => id !== jobId)));
-	};
-
-	const handleCheckStatus = async jobId => {
-		if (!user.user_email) return;
-		if (checkingStatusIds.includes(jobId)) return;
-		setCheckingStatusIds(prev => [...prev, jobId]);
+	const handleApply = async job => {
+		if (!email || applicationsByJob.has(job.id) || applyingJobIds.includes(job.id)) return;
+		setApplyingJobIds(prev => [...prev, job.id]);
+		setErrorMessage('');
 		try {
-			const res = await axios.get(`${BASE_URL}/api/jobs/${jobId}/applications`);
-			const apps = res.data || [];
-			const app = apps.find(a => a.user_email === user.user_email);
-			if (app && app.status) {
-				setUserApplications(prev => ({ ...prev, [jobId]: { ...app, job_id: jobId } }));
-			} else if (app) {
-				setUserApplications(prev => ({ ...prev, [jobId]: { ...app, job_id: jobId, status: 'pending' } }));
-			} else {
-				setUserApplications(prev => ({ ...prev, [jobId]: null }));
-			}
+			await axios.post(`${BASE_URL}/api/jobs/apply`, { user_email: email, job_id: job.id });
+			setApplications(prev => [{ ...job, job_id: job.id, status: 'pending' }, ...prev.filter(app => app.job_id !== job.id)]);
 		} catch (err) {
-			console.error(err);
+			setErrorMessage(err.response?.data?.message || 'Could not submit your application. Please try again.');
 		} finally {
-			setCheckingStatusIds(prev => prev.filter(id => id !== jobId));
+			setApplyingJobIds(prev => prev.filter(id => id !== job.id));
+			refreshApplications();
 		}
 	};
 
 	const handleWithdraw = async jobId => {
+		setErrorMessage('');
 		try {
-			const res = await axios.get(`${BASE_URL}/api/jobs/${jobId}/applications`);
-			const applications = res.data || [];
-			const currentApp = applications.find(a => a.user_email === user.user_email);
-			if (currentApp && currentApp.status && currentApp.status !== 'pending') {
-				setErrorMessage("You cannot withdraw this application because its status has been updated.");
-				setWithdrawConfirm(null);
-				setUserApplications(prev => ({ ...prev, [jobId]: { ...currentApp, job_id: jobId } }));
-				setTimeout(() => setErrorMessage(''), 2000);
-				return;
-			}
-			await axios.delete(`${BASE_URL}/api/jobs/withdraw`, { data: { user_email: user.user_email, job_id: jobId } });
-			setUserApplications(prev => {
-				const updated = { ...prev };
-				delete updated[jobId];
-				return updated;
-			});
-			dispatch(removeAppliedJob(jobId));
-			setWithdrawConfirm(null);
+			await axios.delete(`${BASE_URL}/api/jobs/withdraw`, { data: { user_email: email, job_id: jobId } });
+			setApplications(prev => prev.filter(app => app.job_id !== jobId));
 		} catch (err) {
-			console.error(err);
-			setErrorMessage("Something went wrong while withdrawing your application. Please try again.");
-			setTimeout(() => setErrorMessage(''), 4000);
+			setErrorMessage(err.response?.data?.message || 'Could not withdraw your application. Please try again.');
+		} finally {
+			setWithdrawConfirm(null);
+			refreshApplications();
 		}
 	};
 
-	const appliedJobs = jobs.filter(job =>
-		userApplications[job.id] || (Array.isArray(user.appliedJobs) && user.appliedJobs.includes(job.id))
-	);
-
-	const handlePageChange = (newPage) => {
+	const handlePageChange = newPage => {
 		if (newPage >= 1 && newPage <= pagination.totalPages) {
 			setPagination(prev => ({ ...prev, currentPage: newPage }));
-			fetchJobs(newPage, pagination.limit);
 		}
 	};
+
+	const applicationsError = (
+		<div className="alert alert-error" role="alert">
+			Could not load your applications. <button className="button secondary" onClick={refreshApplications}>Retry</button>
+		</div>
+	);
 
 	return (
 		<div className="page-layout">
@@ -158,7 +127,7 @@ export default function FreelancerPage() {
 							<User size={16} />
 							Profile
 						</button>
-						<button className="profile-button" onClick={() => setShowAppliedOverlay(true)}>
+						<button className="profile-button" onClick={() => { setShowAppliedOverlay(true); refreshApplications(); }}>
 							<Briefcase size={16} />
 							Applied Jobs
 						</button>
@@ -166,6 +135,7 @@ export default function FreelancerPage() {
 				</div>
 			</div>
 
+			{applicationsState === 'error' && !showAppliedOverlay && applicationsError}
 			{errorMessage && <div className="alert alert-error">{errorMessage}</div>}
 
 			<div className="job-container">
@@ -187,11 +157,8 @@ export default function FreelancerPage() {
 						) : (
 							<div className="job-grid">
 								{jobs.map(job => {
-									const application = userApplications[job.id];
+									const application = applicationsByJob.get(job.id);
 									const applicationStatus = application?.status;
-									const hasStatus = application && applicationStatus;
-									const isAppliedViaRedux = Array.isArray(user.appliedJobs) && user.appliedJobs.includes(job.id);
-									const isApplied = hasStatus || isAppliedViaRedux;
 									return (
 										<div key={job.id} className="job-card-item">
 											<div className="job-content">
@@ -201,7 +168,7 @@ export default function FreelancerPage() {
 												<p className="job-description">{job.description}</p>
 											</div>
 											<div className="job-actions">
-												{hasStatus ? (
+												{application ? (
 													<>
 														{applicationStatus === 'pending' && (
 															<button 
@@ -212,28 +179,14 @@ export default function FreelancerPage() {
 															</button>
 														)}
 														<button className={`status-button status-${applicationStatus}`} disabled>
-															{applicationStatus === 'pending'
-																? 'Application Pending'
-																: applicationStatus === 'accept'
-																	? 'Application Accepted'
-																	: 'Application Rejected'}
+															Application {statusLabel(applicationStatus)}
 														</button>
 													</>
-												) : isApplied ? (
-													checkingStatusIds.includes(job.id) ? (
-														<button className="status-button" disabled>
-															Checking Status...
-														</button>
-													) : (
-														<button className="check-btn" onClick={() => handleCheckStatus(job.id)}>
-															Check Status
-														</button>
-													)
 												) : (
 													<button
-														onClick={() => handleApply(job.id)}
+														onClick={() => handleApply(job)}
 														className="button primary"
-														disabled={applyingJobIds.includes(job.id)}
+														disabled={applicationsState !== 'ready' || applyingJobIds.includes(job.id)}
 													>
 														{applyingJobIds.includes(job.id) ? 'Applying...' : 'Apply Now'}
 													</button>
@@ -273,29 +226,28 @@ export default function FreelancerPage() {
 					<div className="overlay-content">
 						<button className="close-overlay" onClick={() => setShowAppliedOverlay(false)}>×</button>
 						<h2 className="card-title">Your Applied Jobs</h2>
-						{appliedJobs.length === 0 ? (
+						{applicationsState === 'loading' ? (
+							<p role="status">Loading applications…</p>
+						) : applicationsState === 'error' ? applicationsError : applications.length === 0 ? (
 							<div className="empty-state">
 								<p>You haven't applied to any jobs yet.</p>
 								<p className="muted">Start exploring opportunities above!</p>
 							</div>
 						) : (
 							<div className="job-grid">
-								{appliedJobs.map(job => {
-									const status = userApplications[job.id]?.status || 'pending';
-									return (
-										<div key={job.id} className="job-card-item">
-											<div className="job-content">
-												<h3 className="job-title">{job.title}</h3>
-												<p className="job-location">📍 {job.location}</p>
-												<p className="job-company">🏢 {job.companyName}</p>
-												<p className="job-description">{job.description}</p>
-												<div className="application-status">
-													Status: <span className={`status-badge status-${status}`}>{status}</span>
-												</div>
+								{applications.map(app => (
+									<div key={app.job_id} className="job-card-item">
+										<div className="job-content">
+											<h3 className="job-title">{app.title}</h3>
+											<p className="job-location">📍 {app.location}</p>
+											<p className="job-company">🏢 {app.companyName}</p>
+											<p className="job-description">{app.description}</p>
+											<div className="application-status">
+												Status: <span className={`status-badge status-${app.status}`}>{statusLabel(app.status)}</span>
 											</div>
 										</div>
-									);
-								})}
+									</div>
+								))}
 							</div>
 						)}
 					</div>

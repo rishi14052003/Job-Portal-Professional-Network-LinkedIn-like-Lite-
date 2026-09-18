@@ -3,7 +3,7 @@ import db from '../config/db.js'
 export const createJob = async (req, res, next) => {
   try {
     const { user_email, title, description, location } = req.body;
-    if (!user_email || !title || !description)
+    if (!user_email || !title || !description || !location)
       return res.status(400).json({ success: false, message: 'Missing required fields' });
 
     const [userRows] = await db.execute('SELECT id FROM user_login WHERE user_email = ?', [user_email]);
@@ -16,8 +16,8 @@ export const createJob = async (req, res, next) => {
       await db.execute('INSERT INTO user_details (user_id) VALUES (?)', [userId]);
 
     await db.execute(
-      'INSERT INTO jobs (company_id, title, description, location) VALUES (?, ?, ?, ?)',
-      [userId, title, description, location || null]
+      'INSERT INTO jobs (company_id, user_email, title, description, location) VALUES (?, ?, ?, ?, ?)',
+      [userId, user_email, title, description, location]
     );
 
     return res.status(201).json({ success: true, message: 'Job posted successfully' });
@@ -78,21 +78,31 @@ export const applyToJob = async (req, res, next) => {
 }
 
 export const withdrawApplication = async (req, res, next) => {
+    let connection
     try {
         const { user_email, job_id } = req.body
         if (!user_email || !job_id) return res.status(400).json({ success: false, message: 'Missing fields' })
 
-        const [userRows] = await db.execute('SELECT id FROM user_login WHERE user_email = ?', [user_email])
-        if (userRows.length === 0) return res.status(404).json({ success: false, message: 'User not found' })
-
-        const applicantId = userRows[0].id
-        const [existing] = await db.execute('SELECT id FROM job_applications WHERE job_id = ? AND user_email = ?', [job_id, user_email])
-        if (existing.length === 0) return res.status(404).json({ success: false, message: 'Application not found' })
-
-        await db.execute('DELETE FROM job_applications WHERE job_id = ? AND user_email = ?', [job_id, user_email])
+        connection = await db.getConnection()
+        await connection.beginTransaction()
+        const [result] = await connection.execute(
+            "DELETE FROM job_applications WHERE job_id = ? AND user_email = ? AND status = 'pending'",
+            [job_id, user_email]
+        )
+        if (result.affectedRows === 0) {
+            const [existing] = await connection.execute('SELECT id FROM job_applications WHERE job_id = ? AND user_email = ?', [job_id, user_email])
+            await connection.rollback()
+            if (!existing.length) return res.status(404).json({ success: false, message: 'Application not found' })
+            return res.status(409).json({ success: false, message: 'Only pending applications can be withdrawn.' })
+        }
+        await connection.execute('UPDATE jobs SET application_count = GREATEST(application_count - 1, 0) WHERE id = ?', [job_id])
+        await connection.commit()
         return res.status(200).json({ success: true, message: 'Application withdrawn successfully' })
     } catch (err) {
+        if (connection) await connection.rollback()
         next(err)
+    } finally {
+        connection?.release()
     }
 }
 
@@ -119,10 +129,18 @@ export const respondToApplication = async (req, res, next) => {
         const { action } = req.body
         if (!['accept', 'reject'].includes(action)) return res.status(400).json({ success: false, message: 'Invalid action' })
 
-        const [result] = await db.execute('UPDATE job_applications SET status = ? WHERE id = ?', [action, applicationId])
-        if (result.affectedRows === 0) return res.status(404).json({ success: false, message: 'Application not found' })
+        const status = action === 'accept' ? 'accepted' : 'rejected'
+        const [result] = await db.execute(
+            "UPDATE job_applications SET status = ? WHERE id = ? AND status IN ('pending', 'reviewing')",
+            [status, applicationId]
+        )
+        if (!result.affectedRows) {
+            const [rows] = await db.execute('SELECT status FROM job_applications WHERE id = ?', [applicationId])
+            if (!rows.length) return res.status(404).json({ success: false, message: 'Application not found' })
+            if (rows[0].status !== status) return res.status(409).json({ success: false, message: 'Application status has already changed.' })
+        }
 
-        return res.status(200).json({ success: true, message: `Application ${action}ed successfully` })
+        return res.status(200).json({ success: true, status, message: `Application ${status} successfully` })
     } catch (err) {
         next(err)
     }
