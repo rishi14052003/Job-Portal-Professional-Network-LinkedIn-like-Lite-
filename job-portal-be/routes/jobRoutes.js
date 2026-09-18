@@ -17,11 +17,11 @@ const router = express.Router()
 router.post('/create', createJob)
 router.get('/', getAllJobs)
 router.put('/:jobId', updateJob)
-router.delete('/:jobId', deleteJob)
 
 // Application routes
 router.post('/apply', applyToJob)
 router.delete('/withdraw', withdrawApplication)
+router.delete('/:jobId', deleteJob)
 router.get('/freelancer/:user_email/applications', getApplicationsByFreelancer)
 
 // Company-specific routes
