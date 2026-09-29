@@ -7,7 +7,7 @@ import '../design/style.css';
 import companyLogo from '../assets/workaholic-high-resolution-logo.png';
 import Footer from '../components/Footer.js';
 
-const BASE_URL = import.meta.env.VITE_APP_BASE_URL;
+import { BASE_URL } from '../utils/config.js';
 
 export default function Register() {
   const dispatch = useDispatch();
@@ -16,7 +16,6 @@ export default function Register() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
-  const [successMsg, setSuccessMsg] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [errorFields, setErrorFields] = useState({ email: false, password: false, confirm: false });
@@ -33,7 +32,7 @@ export default function Register() {
     clearPersist();
   }, [dispatch]);
 
-  const validateEmail = (email) => /^[^\s@]+@gmail\.com$/.test(email);
+  const validateEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
   const validatePassword = (password) => /^(?=.*[A-Z]).{8,}$/.test(password);
 
   const handleRegister = async (e) => {
@@ -41,7 +40,6 @@ export default function Register() {
     if (!ready) return;
 
     setError('');
-    setSuccessMsg('');
     setErrorFields({ email: false, password: false, confirm: false });
 
     if (!user_email || !password || !confirmPassword) {
@@ -95,8 +93,7 @@ export default function Register() {
       localStorage.setItem('user', JSON.stringify(userData));
       dispatch(registerSuccess(userData));
 
-      setSuccessMsg('Successfully registered. Redirecting...');
-      setTimeout(() => navigate('/details', { replace: true }), 600);
+      navigate('/details', { replace: true });
     } catch (err) {
       setError('Server error');
     }
@@ -121,8 +118,9 @@ export default function Register() {
                       <polyline points="22,6 12,13 2,6"></polyline>
                     </svg>
                     <input
-                      type="text"
-                      placeholder="email@gmail.com"
+                      type="email"
+                      autoComplete="email"
+                      placeholder="name@company.com"
                       value={user_email}
                       onChange={(e) => setUserEmail(e.target.value)}
                       className={`form-input ${errorFields.email ? 'input-error' : ''}`}
@@ -220,7 +218,6 @@ export default function Register() {
 </div>
 
                 {error && <div className="alert alert-error">{error}</div>}
-                {successMsg && <div className="alert alert-success">{successMsg}</div>}
                 <button type="submit" className="btn-primary signin-btn">Register</button>
                 <div className="signin-footer">
                   Already have an account? <a href="/signin" className="signin-link">Sign in</a>

@@ -1,31 +1,24 @@
 import express from 'express'
+import { protect, requireRole } from '../middleware/authMiddleware.js'
 import {
-  createJob,
-  getAllJobs,
-  applyToJob,
-  withdrawApplication,
-  getApplicantsByJob,
-  respondToApplication,
-  updateJob,
-  deleteJob,
-  getApplicationsByFreelancer
+  createJob, getAllJobs, getCompanyJobs, applyToJob, withdrawApplication,
+  getApplicantsByJob, respondToApplication, updateJob, deleteJob, getApplicationsByFreelancer
 } from '../controllers/jobController.js'
 
 const router = express.Router()
+const company = [protect, requireRole('company')]
+const freelancer = [protect, requireRole('freelancer')]
 
-// Job management routes
-router.post('/create', createJob)
 router.get('/', getAllJobs)
-router.put('/:jobId', updateJob)
-
-// Application routes
-router.post('/apply', applyToJob)
-router.delete('/withdraw', withdrawApplication)
-router.delete('/:jobId', deleteJob)
-router.get('/freelancer/:user_email/applications', getApplicationsByFreelancer)
-
-// Company-specific routes
-router.get('/:jobId/applications', getApplicantsByJob)
-router.put('/applications/:applicationId/respond', respondToApplication)
+router.get('/mine', ...company, getCompanyJobs)
+router.post('/create', ...company, createJob)
+router.put('/:jobId', ...company, updateJob)
+router.post('/apply', ...freelancer, applyToJob)
+router.delete('/withdraw', ...freelancer, withdrawApplication)
+router.delete('/:jobId', ...company, deleteJob)
+router.get('/applications/me', ...freelancer, getApplicationsByFreelancer)
+router.get('/freelancer/:user_email/applications', ...freelancer, getApplicationsByFreelancer)
+router.get('/:jobId/applications', ...company, getApplicantsByJob)
+router.put('/applications/:applicationId/respond', ...company, respondToApplication)
 
 export default router

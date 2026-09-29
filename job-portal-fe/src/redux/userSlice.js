@@ -112,7 +112,7 @@ const userSlice = createSlice({
       } else if (state.role === 'freelancer') {
         hasRoleSpecificDetails = state.skillsList.length > 0;
       }
-      state.detailsCompleted = hasBasicDetails && hasRoleSpecificDetails;
+      state.detailsCompleted = action.payload.detailsCompleted ?? (hasBasicDetails && hasRoleSpecificDetails);
       localStorage.setItem('user', JSON.stringify(state));
     },
     addAppliedJob: (state, action) => {
