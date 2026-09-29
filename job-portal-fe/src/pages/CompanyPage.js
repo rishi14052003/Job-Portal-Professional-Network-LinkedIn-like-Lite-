@@ -2,10 +2,8 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { User } from 'lucide-react';
-import axios from 'axios';
+import api from '../utils/axiosInstance.js';
 import '../design/style.css';
-
-const BASE_URL = import.meta.env.VITE_APP_BASE_URL;
 
 export default function CompanyPage() {
   const user = useSelector(state => state.user);
@@ -34,52 +32,20 @@ export default function CompanyPage() {
 
   const handleProfileClick = () => navigate('/company');
 
-  const fetchApplicantDetails = async (email) => {
-    try {
-      const token = localStorage.getItem('token');
-      const res = await axios.get(`${BASE_URL}/api/users/${email}`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      return res.data.name || 'Unknown';
-    } 
-    catch {
-      return 'Unknown';
-    }
-  };
-
   const fetchJobs = useCallback(async () => {
-  if (!user.user_email) return;
-  try {
-    const res = await axios.get(`${BASE_URL}/api/jobs`);
-    
-    const allJobs = res.data.jobs || [];
-    
-    const companyJobs = allJobs.filter(j =>
-      (user.company_id && j.company_id === user.company_id) ||
-      (user.companyName && j.companyName === user.companyName)
-    );
-    
-    setJobs(companyJobs);
-  } 
-  catch (error) {
-    console.error('Fetch jobs error:', error);
-    setJobs([]);
-    setErrorMessage('Failed to fetch jobs.');
-    clearMessages();
-  }
-}, [user.company_id, user.companyName, user.user_email]);
+    try {
+      const { data } = await api.get('/jobs/mine');
+      setJobs(data.jobs);
+    } catch {
+      setErrorMessage('Failed to fetch jobs.');
+      clearMessages();
+    }
+  }, []);
 
   const fetchApplicants = async (jobId) => {
     try {
-      const res = await axios.get(`${BASE_URL}/api/jobs/${jobId}/applications`);
-      const applications = res.data || [];
-      const applicationsWithNames = await Promise.all(
-        applications.map(async (app) => {
-          const user_name = await fetchApplicantDetails(app.user_email);
-          return { ...app, user_name };
-        })
-      );
-      setJobsApplicants(prev => ({ ...prev, [jobId]: applicationsWithNames }));
+      const res = await api.get(`/jobs/${jobId}/applications`);
+      setJobsApplicants(prev => ({ ...prev, [jobId]: res.data }));
     } 
     catch {
       setJobsApplicants(prev => ({ ...prev, [jobId]: [] }));
@@ -100,11 +66,11 @@ export default function CompanyPage() {
     setUpdateLoading(true);
     try {
       if (editingJobId) {
-        await axios.put(`${BASE_URL}/api/jobs/${editingJobId}`, { title, description, location, user_email: user.user_email });
+        await api.put(`/jobs/${editingJobId}`, { title, description, location });
         setSuccessMessage('Job updated successfully!');
         setEditingJobId(null);
       } else {
-        await axios.post(`${BASE_URL}/api/jobs/create`, { user_email: user.user_email, title, description, location });
+        await api.post(`/jobs/create`, { title, description, location });
         setSuccessMessage('Job posted successfully!');
       }
       setTitle(''); setDescription(''); setLocation('');
@@ -133,7 +99,7 @@ export default function CompanyPage() {
   const handleDeleteJob = async (jobId) => {
     try {
       setDeleteLoadingId(jobId);
-      await axios.delete(`${BASE_URL}/api/jobs/${jobId}`, { params: { user_email: user.user_email } });
+      await api.delete(`/jobs/${jobId}`);
       setSuccessMessage('Job deleted successfully!');
       fetchJobs();
       setConfirmDeleteId(null);
@@ -151,7 +117,7 @@ export default function CompanyPage() {
     const { applicationId, action } = confirmRespond;
     if (!applicationId || !action) return;
     try {
-      const { data } = await axios.put(`${BASE_URL}/api/jobs/applications/${applicationId}/respond`, { action });
+      const { data } = await api.put(`/jobs/applications/${applicationId}/respond`, { action });
       const jobId = Object.keys(jobsApplicants).find(k => (jobsApplicants[k] || []).some(a => a.applicationId === applicationId));
       if (jobId) fetchApplicants(jobId);
       setSuccessMessage(data.message);
@@ -332,7 +298,7 @@ export default function CompanyPage() {
                                 <div key={app.applicationId} className="applicant-card">
                                   <div className="applicant-info">
                                     <div className="applicant-header">
-                                      <strong>{app.user_name}</strong>
+                                      <strong>{app.name || 'Unknown'}</strong>
                                       <span className="applicant-email">{app.user_email}</span>
                                     </div>
                                     <div className="applicant-status">

@@ -96,7 +96,9 @@ npm install
 
 # Configure your database
 cp .env.example .env
-# Edit .env with your database credentials
+# Edit .env with your database credentials and a private JWT_SECRET.
+# Generate a signing key locally with the following command.
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 
 # Start the backend server
 npm run dev
@@ -108,7 +110,7 @@ cd job-portal-fe
 npm install
 
 # Configure API endpoint
-echo "REACT_APP_BASE_URL=http://localhost:5000" > .env
+echo "VITE_APP_BASE_URL=http://localhost:5000" > .env
 
 # Start the frontend
 npm start
@@ -175,7 +177,7 @@ DB_PASS=your_password
 DB_NAME=workaholic
 
 # JWT Configuration
-JWT_SECRET=your_super_secret_jwt_key_here
+JWT_SECRET=<your-generated-private-key>
 
 # Server Configuration
 PORT=5000
@@ -184,7 +186,7 @@ NODE_ENV=development
 
 #### Frontend (.env)
 ```env
-REACT_APP_BASE_URL=http://localhost:5000
+VITE_APP_BASE_URL=http://localhost:5000
 ```
 
 ## 🎯 API Endpoints
@@ -194,7 +196,7 @@ REACT_APP_BASE_URL=http://localhost:5000
 |--------|----------|-------------|
 | `POST` | `/api/users/register` | User registration |
 | `POST` | `/api/users/login` | User login |
-| `GET` | `/api/users/:email` | Get user details |
+| `GET` | `/api/users/profile` | Get your own profile (Bearer token) |
 | `PUT` | `/api/users/update` | Update user profile |
 
 ### 💼 Jobs

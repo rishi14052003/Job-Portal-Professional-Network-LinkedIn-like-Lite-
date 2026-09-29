@@ -5,7 +5,7 @@ import { useNavigate } from "react-router-dom";
 import { Building, User } from "lucide-react";
 import "../design/style.css";
 
-const BASE_URL = import.meta.env.VITE_APP_BASE_URL;
+import api from '../utils/axiosInstance.js';
 
 function Details() {
   const user = useSelector((state) => state.user);
@@ -101,31 +101,13 @@ function Details() {
     };
 
     try {
-      const token = localStorage.getItem("token");
-      const resp = await fetch(`${BASE_URL}/api/users/update`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(userDetails),
-      });
-      const data = await resp.json();
-      if (!resp.ok) {
-        setError(data.message || "Update failed");
-      } else {
-        const updatedUser = {
-          ...user,
-          ...userDetails,
-          detailsCompleted: true,
-        };
-        dispatch(loginSuccess(updatedUser));
-        localStorage.setItem("user", JSON.stringify(updatedUser));
-        if (role === "company") navigate("/companypage");
-        else navigate("/freelancerpage");
-      }
-    } catch {
-      setError("Server error");
+      const { data } = await api.put('/users/update', userDetails);
+      const updatedUser = { ...user, ...data.userDetails };
+      dispatch(loginSuccess(updatedUser));
+      if (role === "company") navigate("/companypage");
+      else navigate("/freelancerpage");
+    } catch (err) {
+      setError(err.response?.data?.message || "Unable to save your profile.");
     }
   };
 
