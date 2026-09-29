@@ -11,53 +11,31 @@ export default function Company() {
   const dispatch = useDispatch()
   const navigate = useNavigate()
 
-  const [companyName, setCompanyName] = useState(user.companies?.[0]?.companyName || '')
-  const [location, setLocation] = useState(user.companies?.[0]?.location || '')
+  const [companyName, setCompanyName] = useState(user.companyName || user.companies?.[0]?.companyName || '')
+  const [location, setLocation] = useState(user.location || user.companies?.[0]?.location || '')
   const [editing, setEditing] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
 
   useEffect(() => {
-    const fetchUserData = async () => {
-      try {
-        if (!user.user_email) return
-
-        setLoading(true)
-        const res = await axiosInstance.get(`/api/users/${user.user_email}`)
-        const fetched = res.data
-
-        if (fetched) {
-          // Update Redux store with fresh data
-          const updatePayload = {
-            name: fetched.name || user.name,
-            age: fetched.age || user.age,
-            role: fetched.role || user.role,
-            companies: fetched.companies || [],
-            companyName: fetched.companies?.[0]?.companyName || '',
-            location: fetched.companies?.[0]?.location || '',
-            skillsList: fetched.skillsList || [],
-            experience: fetched.experience || '',
-            detailsCompleted: fetched.detailsCompleted || false,
-          }
-          dispatch(updateDetails(updatePayload))
-
-          // Update local state
-          if (fetched.companies && fetched.companies.length > 0) {
-            setCompanyName(fetched.companies[0].companyName)
-            setLocation(fetched.companies[0].location)
-          }
-        }
-      } catch (err) {
-        console.error('Error fetching company data:', err)
-        setError('Failed to load company data')
-      } finally {
-        setLoading(false)
-      }
-    }
-
-    fetchUserData()
-  }, [user, dispatch])
+    const controller = new AbortController()
+    setLoading(true)
+    axiosInstance.get('/users/profile', { signal: controller.signal })
+      .then(({ data }) => {
+        const details = data.userDetails
+        dispatch(updateDetails(details))
+        setCompanyName(details.companyName || details.companies?.[0]?.companyName || '')
+        setLocation(details.location || details.companies?.[0]?.location || '')
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setError('Failed to load your profile.')
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false)
+      })
+    return () => controller.abort()
+  }, [user.user_email, dispatch])
 
   const handleEdit = () => {
     setEditing(true)
@@ -67,11 +45,8 @@ export default function Company() {
 
   const handleCancel = () => {
     setEditing(false)
-    // Reset to original values
-    if (user.companies && user.companies.length > 0) {
-      setCompanyName(user.companies[0].companyName)
-      setLocation(user.companies[0].location)
-    }
+    setCompanyName(user.companyName || user.companies?.[0]?.companyName || '')
+    setLocation(user.location || user.companies?.[0]?.location || '')
     setError('')
     setSuccess('')
   }
@@ -83,36 +58,22 @@ export default function Company() {
     }
 
     try {
-      const token = localStorage.getItem('token')
       const updatedCompanies = [{ companyName: companyName.trim(), location: location.trim() }]
 
       const res = await axiosInstance.put(
-        '/api/users/update',
+        '/users/update',
         {
-          user_email: user.user_email,
           name: user.name,
           age: user.age,
           role: user.role,
           companies: updatedCompanies,
           companyName: companyName.trim(),
           location: location.trim(),
-        },
-        {
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
         }
       )
 
       if (res.data.success) {
-        // Update Redux store
-        const updatePayload = {
-          companies: updatedCompanies,
-          companyName: companyName.trim(),
-          location: location.trim(),
-        }
-        dispatch(updateDetails(updatePayload))
+        dispatch(updateDetails(res.data.userDetails))
 
         setSuccess('Company details updated successfully!')
         setEditing(false)
@@ -207,7 +168,7 @@ export default function Company() {
                   />
                 ) : (
                   <p className="info-value">
-                    {user.companies?.[0]?.companyName || 'Not specified'}
+                    {user.companyName || user.companies?.[0]?.companyName || 'Not specified'}
                   </p>
                 )}
               </div>
@@ -227,7 +188,7 @@ export default function Company() {
                   />
                 ) : (
                   <p className="info-value">
-                    {user.companies?.[0]?.location || 'Not specified'}
+                    {user.location || user.companies?.[0]?.location || 'Not specified'}
                   </p>
                 )}
               </div>

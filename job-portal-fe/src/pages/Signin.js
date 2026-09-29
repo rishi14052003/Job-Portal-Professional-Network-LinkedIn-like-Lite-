@@ -8,7 +8,7 @@ import '../design/style.css';
 import companyLogo from '../assets/workaholic-high-resolution-logo.png';
 import Footer from '../components/Footer.js';
 
-const BASE_URL = import.meta.env.VITE_APP_BASE_URL;
+import { BASE_URL } from '../utils/config.js';
 
 export default function Signin() {
   const dispatch = useDispatch();
@@ -17,7 +17,6 @@ export default function Signin() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
-  const [successMsg, setSuccessMsg] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errorFields, setErrorFields] = useState({ email: false, password: false });
   const [ready, setReady] = useState(false);
@@ -33,7 +32,7 @@ export default function Signin() {
     clearPersist();
   }, [dispatch]);
 
-  const validateEmail = (email) => /^[^\s@]+@gmail\.com$/.test(email);
+  const validateEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
   const validatePassword = (password) => /^(?=.*[A-Z]).{8,}$/.test(password);
 
   const handleLogin = async (e) => {
@@ -41,7 +40,6 @@ export default function Signin() {
     if (!ready) return;
 
     setError('');
-    setSuccessMsg('');
     setErrorFields({ email: false, password: false });
 
     if (!email || !password) {
@@ -95,23 +93,20 @@ export default function Signin() {
       localStorage.setItem('user', JSON.stringify(userData));
       dispatch(loginSuccess({ ...data, userDetails: userData }));
 
-      setSuccessMsg('Login successful. Redirecting...');
 
-      setTimeout(() => {
-        // Get the intended destination from location state or default based on user role
-        const from = location.state?.from?.pathname;
-        if (from && from !== '/signin' && from !== '/register') {
-          navigate(from, { replace: true });
-        } else if (!userData.detailsCompleted) {
-          navigate('/details', { replace: true });
-        } else if (userData.role === 'company') {
-          navigate('/companypage', { replace: true });
-        } else if (userData.role === 'freelancer') {
-          navigate('/freelancerpage', { replace: true });
-        } else {
-          navigate('/details', { replace: true });
-        }
-      }, 800);
+      // Get the intended destination from location state or default based on user role
+      const from = location.state?.from?.pathname;
+      if (from && from !== '/signin' && from !== '/register') {
+        navigate(from, { replace: true });
+      } else if (!userData.detailsCompleted) {
+        navigate('/details', { replace: true });
+      } else if (userData.role === 'company') {
+        navigate('/companypage', { replace: true });
+      } else if (userData.role === 'freelancer') {
+        navigate('/freelancerpage', { replace: true });
+      } else {
+        navigate('/details', { replace: true });
+      }
     } catch (err) {
       if (err.response?.status === 404) setError('User not registered');
       else if (err.response?.status === 401) setError('Password incorrect');
@@ -139,8 +134,9 @@ export default function Signin() {
                       <polyline points="22,6 12,13 2,6"></polyline>
                     </svg>
                     <input
-                      type="text"
-                      placeholder="email@gmail.com"
+                      type="email"
+                      autoComplete="email"
+                      placeholder="name@company.com"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       className={`form-input ${errorFields.email ? 'input-error' : ''}`}
@@ -179,7 +175,6 @@ export default function Signin() {
                 </div>
 
                 {error && <div className="alert alert-error">{error}</div>}
-                {successMsg && <div className="alert alert-success">{successMsg}</div>}
 
                 <button type="submit" className="btn-primary signin-btn">Sign In</button>
 

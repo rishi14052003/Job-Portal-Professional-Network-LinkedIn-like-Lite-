@@ -1,18 +1,35 @@
 import jwt from 'jsonwebtoken'
-import dotenv from 'dotenv'
-dotenv.config()
+import 'dotenv/config'
+import db from '../config/db.js'
 
-export const protect = async (req, res, next) => {
-  let token
-  if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
-    try {
-      token = req.headers.authorization.split(' ')[1]
-      const decoded = jwt.verify(token, process.env.JWT_SECRET || 'secret')
-      req.user = decoded
-      return next()
-    } catch {
-      return res.status(401).json({ message: 'Not authorized, token failed' })
-    }
+if (!process.env.JWT_SECRET) throw new Error('Set JWT_SECRET before starting the API')
+
+export const signToken = id => jwt.sign({ id }, process.env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '1h' })
+
+export async function protect(req, res, next) {
+  const token = req.headers.authorization?.match(/^Bearer (\S+)$/i)?.[1]
+  let id
+  try {
+    const claims = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] })
+    id = claims.id
+    if (!Number.isSafeInteger(id) || id < 1) throw new Error('Invalid account')
+  } catch {
+    return res.status(401).json({ message: 'Sign in to continue.' })
   }
-  if (!token) return res.status(401).json({ message: 'Not authorized, no token' })
+  const [accounts] = await db.execute(
+    'SELECT l.id, l.user_email, d.role FROM user_login l LEFT JOIN user_details d ON d.user_id = l.id WHERE l.id = ?', [id]
+  )
+  if (!accounts.length) return res.status(401).json({ message: 'Account no longer exists.' })
+  req.user = accounts[0]
+  // Older clients send an email as well as their token. It must identify this account.
+  const emails = [req.body?.user_email, req.query.user_email, req.params.user_email, req.params.email]
+  if (emails.some(email => email !== undefined && (typeof email !== 'string' || email.toLowerCase() !== req.user.user_email.toLowerCase()))) {
+    return res.status(403).json({ message: 'Access to another account is restricted.' })
+  }
+  next()
+}
+
+export const requireRole = role => (req, res, next) => {
+  if (req.user.role !== role) return res.status(403).json({ message: 'This action is unavailable for your account type.' })
+  next()
 }

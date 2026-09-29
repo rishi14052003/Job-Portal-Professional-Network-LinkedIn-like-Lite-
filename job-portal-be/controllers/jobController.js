@@ -2,22 +2,13 @@ import db from '../config/db.js'
 
 export const createJob = async (req, res, next) => {
   try {
-    const { user_email, title, description, location } = req.body;
-    if (!user_email || !title || !description || !location)
+    const { title, description, location } = req.body;
+    if (!title || !description || !location)
       return res.status(400).json({ success: false, message: 'Missing required fields' });
-
-    const [userRows] = await db.execute('SELECT id FROM user_login WHERE user_email = ?', [user_email]);
-    if (!userRows || userRows.length === 0)
-      return res.status(404).json({ success: false, message: 'User not found' });
-
-    const userId = userRows[0].id;
-    const [detailRows] = await db.execute('SELECT user_id FROM user_details WHERE user_id = ?', [userId]);
-    if (detailRows.length === 0)
-      await db.execute('INSERT INTO user_details (user_id) VALUES (?)', [userId]);
 
     await db.execute(
       'INSERT INTO jobs (company_id, user_email, title, description, location) VALUES (?, ?, ?, ?, ?)',
-      [userId, user_email, title, description, location]
+      [req.user.id, req.user.user_email, title, description, location]
     );
 
     return res.status(201).json({ success: true, message: 'Job posted successfully' });
@@ -58,15 +49,21 @@ export const getAllJobs = async (req, res, next) => {
   }
 };
 
+export async function getCompanyJobs(req, res) {
+    const [jobs] = await db.execute(
+        `SELECT j.id, j.title, j.description, j.location, j.company_id, d.company_name AS companyName
+         FROM jobs j LEFT JOIN user_details d ON d.user_id = j.company_id
+         WHERE j.company_id = ? ORDER BY j.id DESC`, [req.user.id]
+    )
+    return res.json({ jobs })
+}
+
 export const applyToJob = async (req, res, next) => {
     try {
-        const { user_email, job_id } = req.body
-        if (!user_email || !job_id) return res.status(400).json({ success: false, message: 'Missing fields' })
+        const { user_email } = req.user
+        const { job_id } = req.body
+        if (!job_id) return res.status(400).json({ success: false, message: 'Missing fields' })
 
-        const [userRows] = await db.execute('SELECT id FROM user_login WHERE user_email = ?', [user_email])
-        if (userRows.length === 0) return res.status(404).json({ success: false, message: 'User not found' })
-
-        const applicantId = userRows[0].id
         const [exists] = await db.execute('SELECT id FROM job_applications WHERE job_id = ? AND user_email = ?', [job_id, user_email])
         if (exists.length) return res.status(400).json({ success: false, message: 'Already applied' })
 
@@ -80,8 +77,9 @@ export const applyToJob = async (req, res, next) => {
 export const withdrawApplication = async (req, res, next) => {
     let connection
     try {
-        const { user_email, job_id } = req.body
-        if (!user_email || !job_id) return res.status(400).json({ success: false, message: 'Missing fields' })
+        const { user_email } = req.user
+        const { job_id } = req.body
+        if (!job_id) return res.status(400).json({ success: false, message: 'Missing fields' })
 
         connection = await db.getConnection()
         await connection.beginTransaction()
@@ -109,13 +107,17 @@ export const withdrawApplication = async (req, res, next) => {
 export const getApplicantsByJob = async (req, res, next) => {
     try {
         const { jobId } = req.params
+        const [owned] = await db.execute('SELECT id FROM jobs WHERE id = ? AND company_id = ?', [jobId, req.user.id])
+        if (!owned.length) return res.status(404).json({ message: 'Job not found' })
         const [applicants] = await db.execute(
-            `SELECT ja.id AS applicationId, ja.status, u.user_email, fd.name, fd.skills_json AS skills, fd.experience
+            `SELECT ja.id AS applicationId, ja.status, u.user_email, COALESCE(fd.name, ud.name) AS name, fd.skills_json AS skills, fd.experience
             FROM job_applications ja
             JOIN user_login u ON ja.user_email = u.user_email
             LEFT JOIN freelancer_details fd ON u.id = fd.user_id
-            WHERE ja.job_id = ?`,
-            [jobId]
+            LEFT JOIN user_details ud ON u.id = ud.user_id
+            JOIN jobs j ON j.id = ja.job_id
+            WHERE ja.job_id = ? AND j.company_id = ?`,
+            [jobId, req.user.id]
         )
         return res.status(200).json(applicants)
     } catch (err) {
@@ -131,11 +133,11 @@ export const respondToApplication = async (req, res, next) => {
 
         const status = action === 'accept' ? 'accepted' : 'rejected'
         const [result] = await db.execute(
-            "UPDATE job_applications SET status = ? WHERE id = ? AND status IN ('pending', 'reviewing')",
-            [status, applicationId]
+            "UPDATE job_applications a JOIN jobs j ON j.id = a.job_id SET a.status = ? WHERE a.id = ? AND j.company_id = ? AND a.status IN ('pending', 'reviewing')",
+            [status, applicationId, req.user.id]
         )
         if (!result.affectedRows) {
-            const [rows] = await db.execute('SELECT status FROM job_applications WHERE id = ?', [applicationId])
+            const [rows] = await db.execute('SELECT a.status FROM job_applications a JOIN jobs j ON j.id = a.job_id WHERE a.id = ? AND j.company_id = ?', [applicationId, req.user.id])
             if (!rows.length) return res.status(404).json({ success: false, message: 'Application not found' })
             if (rows[0].status !== status) return res.status(409).json({ success: false, message: 'Application status has already changed.' })
         }
@@ -150,10 +152,8 @@ export const updateJob = async (req, res, next) => {
     try {
         const { jobId } = req.params
         const { title, description, location } = req.body
-        const [existing] = await db.execute('SELECT * FROM jobs WHERE id = ?', [jobId])
-        if (existing.length === 0) return res.status(404).json({ success: false, message: 'Job not found' })
-
-        await db.execute('UPDATE jobs SET title = ?, description = ?, location = ? WHERE id = ?', [title, description, location, jobId])
+        const [result] = await db.execute('UPDATE jobs SET title = ?, description = ?, location = ? WHERE id = ? AND company_id = ?', [title, description, location, jobId, req.user.id])
+        if (!result.affectedRows) return res.status(404).json({ success: false, message: 'Job not found' })
         return res.status(200).json({ success: true, message: 'Job updated successfully' })
     } catch (err) {
         next(err)
@@ -163,10 +163,8 @@ export const updateJob = async (req, res, next) => {
 export const deleteJob = async (req, res, next) => {
     try {
         const { jobId } = req.params
-        const [existing] = await db.execute('SELECT * FROM jobs WHERE id = ?', [jobId])
-        if (existing.length === 0) return res.status(404).json({ success: false, message: 'Job not found' }) 
-        await db.execute('DELETE FROM job_applications WHERE job_id = ?', [jobId])
-        await db.execute('DELETE FROM jobs WHERE id = ?', [jobId])
+        const [result] = await db.execute('DELETE FROM jobs WHERE id = ? AND company_id = ?', [jobId, req.user.id])
+        if (!result.affectedRows) return res.status(404).json({ success: false, message: 'Job not found' })
         return res.status(200).json({ success: true, message: 'Job deleted successfully' })
     } catch (err) {
         next(err)
@@ -175,11 +173,7 @@ export const deleteJob = async (req, res, next) => {
 
 export const getApplicationsByFreelancer = async (req, res, next) => {
     try {
-        const { user_email } = req.params
-        const [userRows] = await db.execute('SELECT id FROM user_login WHERE user_email = ?', [user_email])
-        if (userRows.length === 0) return res.status(404).json({ success: false, message: 'User not found' })
-
-        const userId = userRows[0].id
+        const { user_email } = req.user
         const [applications] = await db.execute(
             `SELECT ja.id AS applicationId, ja.status, ja.job_id, jp.title, jp.description, ud.company_name AS companyName, jp.location
             FROM job_applications ja

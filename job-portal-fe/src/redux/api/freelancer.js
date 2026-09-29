@@ -1,7 +1,7 @@
 import axiosInstance from "../../utils/axiosInstance.js"
 export const fetchFreelancerUser = async (email) => {
   try {
-    const res = await axiosInstance.get(`/api/users/${email}`)
+    const res = await axiosInstance.get(`/users/${encodeURIComponent(email)}`)
     if (res.data) {
       return res.data
     }
