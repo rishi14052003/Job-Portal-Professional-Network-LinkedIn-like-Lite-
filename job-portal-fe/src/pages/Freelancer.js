@@ -21,38 +21,21 @@ function Freelancer() {
   const skillsList = user.skillsList || []
 
   useEffect(() => {
-    const loadFreelancerData = async () => {
-      try {
-        if (!user.user_email) return
-
-        setLoading(true)
-        const res = await axiosInstance.get(`/api/users/${user.user_email}`)
-        const fetched = res.data
-
-        if (fetched) {
-          // Update Redux store with fresh data
-          const updatePayload = {
-            name: fetched.name || user.name,
-            age: fetched.age || user.age,
-            role: fetched.role || user.role,
-            companies: fetched.companies || [],
-            companyName: fetched.companies?.[0]?.companyName || '',
-            location: fetched.companies?.[0]?.location || '',
-            skillsList: fetched.skillsList || [],
-            experience: fetched.experience || '',
-            detailsCompleted: fetched.detailsCompleted || false,
-          }
-          dispatch(updateDetails(updatePayload))
-        }
-      } catch (err) {
-        console.error("Error loading freelancer data:", err)
-        setError('Failed to load freelancer data')
-      } finally {
-        setLoading(false)
-      }
-    }
-    loadFreelancerData()
-  }, [user, dispatch])
+    const controller = new AbortController()
+    setLoading(true)
+    axiosInstance.get('/users/profile', { signal: controller.signal })
+      .then(({ data }) => {
+        const details = data.userDetails
+        dispatch(updateDetails(details))
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setError('Failed to load your profile.')
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false)
+      })
+    return () => controller.abort()
+  }, [user.user_email, dispatch])
 
   const handleEdit = () => {
     setEditing(true)
@@ -81,34 +64,21 @@ function Freelancer() {
     }
 
     try {
-      const token = localStorage.getItem('token')
       const updatedSkillsList = [...skillsList, { skills: skills.trim(), experience: expNum }]
 
       const res = await axiosInstance.put(
-        '/api/users/update',
+        '/users/update',
         {
-          user_email: user.user_email,
           name: user.name,
           age: user.age,
           role: user.role,
           skillsList: updatedSkillsList,
           experience: experience.trim(),
-        },
-        {
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
         }
       )
 
       if (res.data.success) {
-        // Update Redux store
-        const updatePayload = {
-          skillsList: updatedSkillsList,
-          experience: experience.trim(),
-        }
-        dispatch(updateDetails(updatePayload))
+        dispatch(updateDetails(res.data.userDetails))
 
         setSuccess('Skill added successfully!')
         setSkills('')
@@ -124,32 +94,20 @@ function Freelancer() {
 
   const handleDeleteSkill = async (indexToDelete) => {
     try {
-      const token = localStorage.getItem('token')
       const updatedSkillsList = skillsList.filter((_, index) => index !== indexToDelete)
 
       const res = await axiosInstance.put(
-        '/api/users/update',
+        '/users/update',
         {
-          user_email: user.user_email,
           name: user.name,
           age: user.age,
           role: user.role,
           skillsList: updatedSkillsList,
-        },
-        {
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
         }
       )
 
       if (res.data.success) {
-        // Update Redux store
-        const updatePayload = {
-          skillsList: updatedSkillsList,
-        }
-        dispatch(updateDetails(updatePayload))
+        dispatch(updateDetails(res.data.userDetails))
 
         setSuccess('Skill deleted successfully!')
       } else {

@@ -1,137 +1,75 @@
-import express from 'express';
-import cors from 'cors';
-import dotenv from 'dotenv';
-import db from './config/db.js';
-import bcrypt from 'bcryptjs';
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { once } from 'node:events'
+import test from 'node:test'
+import express from 'express'
+import users from './routes/userRoutes.js'
+import jobs from './routes/jobRoutes.js'
+import db from './config/db.js'
 
-dotenv.config();
-
-async function testCompleteFlow() {
-  try {
-    console.log('🧪 Testing complete user creation and update flow...');
-    
-    const testUserEmail = 'test@example.com';
-    
-    // Step 1: Create test user if not exists
-    const [existingUser] = await db.execute('SELECT id FROM user_login WHERE user_email = ?', [testUserEmail]);
-    let userId;
-    
-    if (existingUser.length === 0) {
-      console.log('👤 Creating test user...');
-      const hashed = await bcrypt.hash('password123', 10);
-      const [loginResult] = await db.execute('INSERT INTO user_login (user_email, password) VALUES (?, ?)', [testUserEmail, hashed]);
-      userId = loginResult.insertId;
-      
-      await db.execute('INSERT INTO user_details (user_id, details_completed) VALUES (?, 0)', [userId]);
-      await db.execute('INSERT INTO freelancer_details (user_id) VALUES (?)', [userId]);
-      console.log('✅ Test user created with ID:', userId);
-    } else {
-      userId = existingUser[0].id;
-      console.log('✅ Using existing test user with ID:', userId);
-    }
-    
-    // Step 2: Test the updateUserDetails function directly
-    console.log('🔄 Testing updateUserDetails function...');
-    
-    const mockReq = {
-      body: {
-        user_email: testUserEmail,
-        name: 'Test User Updated',
-        age: 28,
-        role: 'freelancer',
-        skillsList: [
-          { skills: 'JavaScript', experience: 3 },
-          { skills: 'React', experience: 2 },
-          { skills: 'Node.js', experience: 1 }
-        ],
-        companies: []
+test('work-email profiles and the hiring flow respect account ownership', async t => {
+  const app = express()
+  app.use(express.json())
+  app.use('/users', users)
+  app.use('/jobs', jobs)
+  const server = app.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const accounts = []
+  t.after(async () => {
+    await new Promise(resolve => server.close(resolve))
+    try {
+      for (const { email } of accounts) {
+        await db.execute('DELETE FROM jobs WHERE user_email = ?', [email])
+        await db.execute('DELETE FROM user_login WHERE user_email = ?', [email])
       }
-    };
-    
-    let responseData = null;
-    let statusCode = null;
-    const mockRes = {
-      status: (code) => {
-        statusCode = code;
-        return {
-          json: (data) => {
-            responseData = data;
-          }
-        };
-      }
-    };
-    
-    // Import and test the controller function
-    const { updateUserDetails } = await import('./controllers/userController.js');
-    
-    await new Promise((resolve, reject) => {
-      updateUserDetails(mockReq, mockRes, (err) => {
-        if (err) {
-          console.error('❌ Error occurred:', err);
-          reject(err);
-        } else {
-          resolve();
-        }
-      });
-    });
-    
-    console.log(`📊 Response Status: ${statusCode}`);
-    console.log('📊 Response Data:', JSON.stringify(responseData, null, 2));
-    
-    // Step 3: Verify data was saved correctly
-    console.log('🔍 Verifying saved data...');
-    const [ud] = await db.execute('SELECT * FROM user_details WHERE user_id = ?', [userId]);
-    const [fd] = await db.execute('SELECT * FROM freelancer_details WHERE user_id = ?', [userId]);
-    
-    console.log('✅ user_details:', ud[0]);
-    console.log('✅ freelancer_details:', fd[0]);
-    
-    // Step 4: Test with company role
-    console.log('🔄 Testing company role update...');
-    
-    const companyReq = {
-      body: {
-        user_email: testUserEmail,
-        name: 'Test Company User',
-        age: 35,
-        role: 'company',
-        companyName: 'Test Company',
-        location: 'Test City',
-        skillsList: [],
-        companies: [{ companyName: 'Test Company', location: 'Test City' }]
-      }
-    };
-    
-    await new Promise((resolve, reject) => {
-      updateUserDetails(companyReq, mockRes, (err) => {
-        if (err) {
-          console.error('❌ Error occurred:', err);
-          reject(err);
-        } else {
-          resolve();
-        }
-      });
-    });
-    
-    console.log(`📊 Company Update Response Status: ${statusCode}`);
-    console.log('📊 Company Update Response Data:', JSON.stringify(responseData, null, 2));
-    
-    // Verify company data
-    const [ud2] = await db.execute('SELECT * FROM user_details WHERE user_id = ?', [userId]);
-    console.log('✅ Updated user_details (company):', ud2[0]);
-    
-    // Clean up
-    await db.execute('DELETE FROM user_login WHERE user_email = ?', [testUserEmail]);
-    console.log('🧹 Test data cleaned up');
-    
-    console.log('🎉 Complete flow test successful!');
-    process.exit(0);
-    
-  } catch (error) {
-    console.error('❌ Test failed:', error);
-    console.error('Stack trace:', error.stack);
-    process.exit(1);
+    } finally { await db.end() }
+  })
+  async function request(method, route, status, token, body) {
+    const headers = { 'Content-Type': 'application/json' }
+    if (token) headers.Authorization = `Bearer ${token}`
+    const response = await fetch(`http://127.0.0.1:${server.address().port}${route}`, {
+      method, headers, body: JSON.stringify(body)
+    })
+    assert.equal(response.status, status, `${method} ${route}`)
+    return response.json()
   }
-}
-
-testCompleteFlow();
+  async function account(role) {
+    const email = `${randomUUID()}@example.test`
+    const password = randomUUID()
+    await request('POST', '/users/register', 201, null, { user_email: email, password })
+    accounts.push({ email })
+    const { token } = await request('POST', '/users/login', 200, null, { user_email: email, password })
+    const profile = { role, name: 'Test member', age: 30, companyName: 'Shared display name', skillsList: [{ skills: 'Design', experience: 2 }] }
+    await request('PUT', '/users/update', 200, token, profile)
+    const { userDetails } = await request('GET', '/users/profile', 200, token)
+    assert.equal(userDetails.role, role)
+    return { email, token }
+  }
+  const owner = await account('company')
+  const colleague = await account('company')
+  const applicant = await account('freelancer')
+  const otherApplicant = await account('freelancer')
+  const posting = { title: 'Designer', location: 'Remote', description: 'Example opening' }
+  await request('POST', '/jobs/create', 201, owner.token, posting)
+  const { jobs: postings } = await request('GET', '/jobs/mine', 200, owner.token)
+  const id = postings[0].id
+  assert.deepEqual((await request('GET', '/jobs/mine', 200, colleague.token)).jobs, [])
+  await request('PUT', `/jobs/${id}`, 404, colleague.token, posting)
+  await request('DELETE', `/jobs/${id}`, 404, colleague.token)
+  await request('POST', '/jobs/create', 403, applicant.token, posting)
+  await request('POST', '/jobs/apply', 201, applicant.token, { job_id: id })
+  const applicants = await request('GET', `/jobs/${id}/applications`, 200, owner.token)
+  assert.equal(applicants[0].user_email, applicant.email)
+  await request('GET', `/jobs/${id}/applications`, 404, colleague.token)
+  await request('GET', `/jobs/${id}/applications`, 403, applicant.token)
+  const decision = `/jobs/applications/${applicants[0].applicationId}/respond`
+  await request('PUT', decision, 404, colleague.token, { action: 'reject' })
+  await request('PUT', decision, 200, owner.token, { action: 'accept' })
+  assert.equal((await request('GET', '/jobs/applications/me', 200, applicant.token)).applications[0].status, 'accepted')
+  assert.deepEqual((await request('GET', '/jobs/applications/me', 200, otherApplicant.token)).applications, [])
+  await request('GET', `/jobs/freelancer/${applicant.email}/applications`, 403, otherApplicant.token)
+  await request('GET', `/users/${owner.email}`, 403, colleague.token)
+  await request('DELETE', '/users/details', 403, colleague.token, { user_email: owner.email })
+  await request('PUT', '/users/update', 403, colleague.token, { user_email: owner.email })
+  await request('DELETE', `/jobs/${id}`, 200, owner.token)
+})

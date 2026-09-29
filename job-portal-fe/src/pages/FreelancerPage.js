@@ -1,11 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import axios from 'axios';
+import { isCancel } from 'axios';
+import api from '../utils/axiosInstance.js';
 import { useNavigate } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import { User, Briefcase } from 'lucide-react';
 import '../design/style.css';
-
-const BASE_URL = import.meta.env.VITE_APP_BASE_URL;
 
 const statusLabels = {
 	pending: 'Pending',
@@ -44,13 +43,13 @@ export default function FreelancerPage() {
 
 	useEffect(() => {
 		const controller = new AbortController();
-		axios.get(`${BASE_URL}/api/jobs`, { params: { page: currentPage, limit }, signal: controller.signal })
+		api.get(`/jobs`, { params: { page: currentPage, limit }, signal: controller.signal })
 			.then(({ data }) => {
 				setJobs(data.jobs);
 				setPagination(prev => ({ ...prev, totalPages: data.totalPages, totalJobs: data.totalJobs }));
 			})
 			.catch(err => {
-				if (!axios.isCancel(err)) setErrorMessage('Could not load job listings.');
+				if (!isCancel(err)) setErrorMessage('Could not load job listings.');
 			});
 		return () => controller.abort();
 	}, [currentPage, limit]);
@@ -59,13 +58,13 @@ export default function FreelancerPage() {
 		if (!email) return;
 		const controller = new AbortController();
 		setApplicationsState('loading');
-		axios.get(`${BASE_URL}/api/jobs/freelancer/${encodeURIComponent(email)}/applications`, { signal: controller.signal })
+		api.get('/jobs/applications/me', { signal: controller.signal })
 			.then(({ data }) => {
 				setApplications(data.applications);
 				setApplicationsState('ready');
 			})
 			.catch(err => {
-				if (!axios.isCancel(err)) setApplicationsState('error');
+				if (!isCancel(err)) setApplicationsState('error');
 			});
 		return () => controller.abort();
 	}, [email, refreshCount]);
@@ -79,7 +78,7 @@ export default function FreelancerPage() {
 		setApplyingJobIds(prev => [...prev, job.id]);
 		setErrorMessage('');
 		try {
-			await axios.post(`${BASE_URL}/api/jobs/apply`, { user_email: email, job_id: job.id });
+			await api.post(`/jobs/apply`, { job_id: job.id });
 			setApplications(prev => [{ ...job, job_id: job.id, status: 'pending' }, ...prev.filter(app => app.job_id !== job.id)]);
 		} catch (err) {
 			setErrorMessage(err.response?.data?.message || 'Could not submit your application. Please try again.');
@@ -92,7 +91,7 @@ export default function FreelancerPage() {
 	const handleWithdraw = async jobId => {
 		setErrorMessage('');
 		try {
-			await axios.delete(`${BASE_URL}/api/jobs/withdraw`, { data: { user_email: email, job_id: jobId } });
+			await api.delete(`/jobs/withdraw`, { data: { job_id: jobId } });
 			setApplications(prev => prev.filter(app => app.job_id !== jobId));
 		} catch (err) {
 			setErrorMessage(err.response?.data?.message || 'Could not withdraw your application. Please try again.');
