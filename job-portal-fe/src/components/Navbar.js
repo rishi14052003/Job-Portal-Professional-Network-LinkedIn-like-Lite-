@@ -1,7 +1,7 @@
 import React from 'react';
-import { Search, Briefcase, Users, MessageSquare, Bell, Home } from 'lucide-react';
+import { Search, Briefcase, Users, MessageSquare, Bell, Home, User } from 'lucide-react';
 import { useSelector } from 'react-redux';
-import { useNavigate } from 'react-router-dom';
+import { NavLink, useNavigate } from 'react-router-dom';
 import '../design/style.css';
 
 export default function Navbar() {
@@ -40,13 +40,14 @@ export default function Navbar() {
         </div>
 
         <div className="navbar-center">
-          <div 
-            className={`nav-item ${user.role === 'company' ? 'active' : ''}`}
-            onClick={() => user.role === 'company' ? handleNavigation('/companypage') : handleNavigation('/freelancerpage')}
+          <NavLink
+            to={user.role === 'company' ? '/companypage' : '/freelancerpage'}
+            className="nav-item"
+            aria-label="Home"
           >
             <Home size={20} />
             <span>Home</span>
-          </div>
+          </NavLink>
           <div className="nav-item">
             <Briefcase size={20} />
             <span>My Network</span>
@@ -63,6 +64,14 @@ export default function Navbar() {
             <Bell size={20} />
             <span>Notifications</span>
           </div>
+          <NavLink
+            to={user.detailsCompleted ? (user.role === 'company' ? '/company' : '/freelancer') : '/details'}
+            className="nav-item"
+            aria-label="Profile"
+          >
+            <User size={20} />
+            <span>Profile</span>
+          </NavLink>
         </div>
 
         <div className="navbar-right">

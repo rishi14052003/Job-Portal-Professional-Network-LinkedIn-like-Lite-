@@ -1780,6 +1780,22 @@ align-items: center;
   }
 }
 
+@media (max-width: 560px) {
+  .navbar {
+    height: auto;
+  }
+
+  .navbar-container {
+    flex-wrap: wrap;
+  }
+
+  .navbar-center {
+    order: 1;
+    flex: 0 0 100%;
+    justify-content: space-between;
+  }
+}
+
 /* Footer Styles */
 .footer {
   background-color: var(--background-secondary);
@@ -2258,6 +2274,11 @@ align-items: center;
 
 .welcome-section {
   flex: 1;
+}
+
+.opportunities-header {
+  flex-wrap: wrap;
+  gap: 12px;
 }
 
 .job-count {
