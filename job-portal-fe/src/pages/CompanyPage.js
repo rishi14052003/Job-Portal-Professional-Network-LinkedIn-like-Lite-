@@ -1,13 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useSelector } from 'react-redux';
-import { useNavigate } from 'react-router-dom';
-import { User } from 'lucide-react';
 import api from '../utils/axiosInstance.js';
 import '../design/style.css';
 
 export default function CompanyPage() {
   const user = useSelector(state => state.user);
-  const navigate = useNavigate();
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -30,7 +27,6 @@ export default function CompanyPage() {
     }, delay);
   };
 
-  const handleProfileClick = () => navigate('/company');
 
   const fetchJobs = useCallback(async () => {
     try {
@@ -142,21 +138,6 @@ export default function CompanyPage() {
 
   return (
     <div className="page-layout">
-      <div className="company-header">
-        <div className="header-content">
-          <div className="welcome-section">
-            <h1 className="welcome-text">Welcome back, {user.name || 'Company'}!</h1>
-            <p className="page-subtitle">Manage your job postings and find talented professionals</p>
-          </div>
-          <div className="header-controls">
-            <button className="profile-button" onClick={handleProfileClick}>
-              <User size={16} />
-              Profile
-            </button>
-          </div>
-        </div>
-      </div>
-
       {errorMessage && <div className="alert alert-error">{errorMessage}</div>}
       {successMessage && <div className="alert alert-success">{successMessage}</div>}
 
@@ -164,7 +145,7 @@ export default function CompanyPage() {
         <div className="main-content">
           <div className="card">
             <div className="card-header">
-              <h2 className="card-title">{editingJobId ? 'Edit Job' : 'Post a New Job'}</h2>
+              <h1 className="card-title">{editingJobId ? 'Edit Job' : 'Post a New Job'}</h1>
             </div>
             <div className="card-content">
               <div className="form-section">

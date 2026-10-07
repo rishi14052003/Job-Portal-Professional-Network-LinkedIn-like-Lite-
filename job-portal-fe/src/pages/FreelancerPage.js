@@ -1,9 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { isCancel } from 'axios';
 import api from '../utils/axiosInstance.js';
-import { useNavigate } from 'react-router-dom';
 import { useSelector } from 'react-redux';
-import { User, Briefcase } from 'lucide-react';
+import { Briefcase } from 'lucide-react';
 import '../design/style.css';
 
 const statusLabels = {
@@ -21,7 +20,6 @@ function statusLabel(status) {
 }
 
 export default function FreelancerPage() {
-	const navigate = useNavigate();
 	const user = useSelector(state => state.user);
 	const [jobs, setJobs] = useState([]);
 	const [pagination, setPagination] = useState({
@@ -71,7 +69,6 @@ export default function FreelancerPage() {
 
 	const refreshApplications = () => setRefreshCount(count => count + 1);
 	const applicationsByJob = new Map(applications.map(app => [app.job_id, app]));
-	const handleProfileClick = () => navigate('/freelancer');
 
 	const handleApply = async job => {
 		if (!email || applicationsByJob.has(job.id) || applyingJobIds.includes(job.id)) return;
@@ -115,33 +112,18 @@ export default function FreelancerPage() {
 
 	return (
 		<div className="page-layout">
-			<div className="freelancer-header">
-				<div className="header-content">
-					<div className="welcome-section">
-						<h1 className="welcome-text">Welcome back, {user.name || 'Freelancer'}!</h1>
-						<p className="page-subtitle">Discover exciting opportunities and grow your career</p>
-					</div>
-					<div className="header-controls">
-						<button className="profile-button" onClick={handleProfileClick}>
-							<User size={16} />
-							Profile
-						</button>
-						<button className="profile-button" onClick={() => { setShowAppliedOverlay(true); refreshApplications(); }}>
-							<Briefcase size={16} />
-							Applied Jobs
-						</button>
-					</div>
-				</div>
-			</div>
-
 			{applicationsState === 'error' && !showAppliedOverlay && applicationsError}
 			{errorMessage && <div className="alert alert-error">{errorMessage}</div>}
 
 			<div className="job-container">
 				<div className="card">
-					<div className="card-header">
-						<h2 className="card-title">Available Opportunities</h2>
+					<div className="card-header opportunities-header">
+						<h1 className="card-title">Available Opportunities</h1>
 						<span className="job-count">{pagination.totalJobs} total jobs</span>
+						<button className="profile-button" onClick={() => { setShowAppliedOverlay(true); refreshApplications(); }}>
+							<Briefcase size={16} />
+							Applied Jobs
+						</button>
 					</div>
 					<div className="card-content">
 						{jobs.length === 0 && pagination.currentPage === 1 ? (
