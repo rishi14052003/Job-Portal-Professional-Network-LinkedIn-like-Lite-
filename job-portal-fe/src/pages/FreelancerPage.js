@@ -1,8 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { isCancel } from 'axios';
 import api from '../utils/axiosInstance.js';
 import { useSelector } from 'react-redux';
-import { Briefcase } from 'lucide-react';
 import '../design/style.css';
 
 const statusLabels = {
@@ -19,6 +18,17 @@ function statusLabel(status) {
 	return statusLabels[status] || 'Status unavailable';
 }
 
+function JobSummary({ job }) {
+	return (
+		<div className="job-content job-summary">
+			<h3 className="job-title"><span className="job-title-label">Job title</span>{job.title}</h3>
+			<p><strong>Company name:</strong> {job.companyName}</p>
+			<p><strong>Job location:</strong> {job.location}</p>
+			<p className="job-description">{job.description}</p>
+		</div>
+	);
+}
+
 export default function FreelancerPage() {
 	const user = useSelector(state => state.user);
 	const [jobs, setJobs] = useState([]);
@@ -33,7 +43,10 @@ export default function FreelancerPage() {
 	const [applicationsState, setApplicationsState] = useState('loading');
 	const [refreshCount, setRefreshCount] = useState(0);
 	const [showAppliedOverlay, setShowAppliedOverlay] = useState(false);
-	const [withdrawConfirm, setWithdrawConfirm] = useState(null);
+	const withdrawDialog = useRef(null);
+	const [selectedJob, setSelectedJob] = useState(null);
+	const [withdrawing, setWithdrawing] = useState(false);
+	const [successMessage, setSuccessMessage] = useState('');
 	const [errorMessage, setErrorMessage] = useState('');
 
 	const email = user.user_email;
@@ -73,6 +86,7 @@ export default function FreelancerPage() {
 	const handleApply = async job => {
 		if (!email || applicationsByJob.has(job.id) || applyingJobIds.includes(job.id)) return;
 		setApplyingJobIds(prev => [...prev, job.id]);
+		setSuccessMessage('');
 		setErrorMessage('');
 		try {
 			await api.post(`/jobs/apply`, { job_id: job.id });
@@ -85,15 +99,27 @@ export default function FreelancerPage() {
 		}
 	};
 
-	const handleWithdraw = async jobId => {
+	const openWithdrawal = job => {
+		setSelectedJob(job);
+		setErrorMessage('');
+		setSuccessMessage('');
+		withdrawDialog.current.showModal();
+	};
+
+	const handleWithdraw = async () => {
+		if (!selectedJob || withdrawing) return;
+		const jobId = selectedJob.job_id;
+		setWithdrawing(true);
 		setErrorMessage('');
 		try {
 			await api.delete(`/jobs/withdraw`, { data: { job_id: jobId } });
 			setApplications(prev => prev.filter(app => app.job_id !== jobId));
+			setSuccessMessage(`Application withdrawn for ${selectedJob.title}.`);
 		} catch (err) {
 			setErrorMessage(err.response?.data?.message || 'Could not withdraw your application. Please try again.');
 		} finally {
-			setWithdrawConfirm(null);
+			setWithdrawing(false);
+			withdrawDialog.current?.close();
 			refreshApplications();
 		}
 	};
@@ -110,10 +136,30 @@ export default function FreelancerPage() {
 		</div>
 	);
 
+	const applicationActions = application => (
+		<div className="application-actions">
+			<span className={`status-badge status-${application.status}`}>
+				Application {statusLabel(application.status)}
+			</span>
+			{application.status === 'pending' && (
+				<button type="button" className="button danger withdraw-action" onClick={() => openWithdrawal(application)}>
+					Withdraw Application
+				</button>
+			)}
+		</div>
+	);
+
+	const feedback = (
+		<>
+			{errorMessage && <div className="alert alert-error" role="alert">{errorMessage}</div>}
+			{successMessage && <div className="alert alert-success" role="status">{successMessage}</div>}
+		</>
+	);
+
 	return (
-		<div className="page-layout">
+		<div className="page-layout freelancer-dashboard">
 			{applicationsState === 'error' && !showAppliedOverlay && applicationsError}
-			{errorMessage && <div className="alert alert-error">{errorMessage}</div>}
+			{!showAppliedOverlay && feedback}
 
 			<div className="job-container">
 				<div className="card">
@@ -121,7 +167,6 @@ export default function FreelancerPage() {
 						<h1 className="card-title">Available Opportunities</h1>
 						<span className="job-count">{pagination.totalJobs} total jobs</span>
 						<button className="profile-button" onClick={() => { setShowAppliedOverlay(true); refreshApplications(); }}>
-							<Briefcase size={16} />
 							Applied Jobs
 						</button>
 					</div>
@@ -139,31 +184,11 @@ export default function FreelancerPage() {
 							<div className="job-grid">
 								{jobs.map(job => {
 									const application = applicationsByJob.get(job.id);
-									const applicationStatus = application?.status;
 									return (
 										<div key={job.id} className="job-card-item">
-											<div className="job-content">
-												<h3 className="job-title">{job.title}</h3>
-												<p className="job-location">📍 {job.location}</p>
-												<p className="job-company">🏢 {job.companyName}</p>
-												<p className="job-description">{job.description}</p>
-											</div>
+											<JobSummary job={job} />
 											<div className="job-actions">
-												{application ? (
-													<>
-														{applicationStatus === 'pending' && (
-															<button 
-																className="button danger" 
-																onClick={() => setWithdrawConfirm(job.id)}
-															>
-																Withdraw Application
-															</button>
-														)}
-														<button className={`status-button status-${applicationStatus}`} disabled>
-															Application {statusLabel(applicationStatus)}
-														</button>
-													</>
-												) : (
+												{application ? applicationActions(application) : (
 													<button
 														onClick={() => handleApply(job)}
 														className="button primary"
@@ -205,8 +230,9 @@ export default function FreelancerPage() {
 			{showAppliedOverlay && (
 				<div className="overlay">
 					<div className="overlay-content">
-						<button className="close-overlay" onClick={() => setShowAppliedOverlay(false)}>×</button>
+						<button className="close-overlay" aria-label="Close applied jobs" onClick={() => setShowAppliedOverlay(false)}>×</button>
 						<h2 className="card-title">Your Applied Jobs</h2>
+						{feedback}
 						{applicationsState === 'loading' ? (
 							<p role="status">Loading applications…</p>
 						) : applicationsState === 'error' ? applicationsError : applications.length === 0 ? (
@@ -218,15 +244,8 @@ export default function FreelancerPage() {
 							<div className="job-grid">
 								{applications.map(app => (
 									<div key={app.job_id} className="job-card-item">
-										<div className="job-content">
-											<h3 className="job-title">{app.title}</h3>
-											<p className="job-location">📍 {app.location}</p>
-											<p className="job-company">🏢 {app.companyName}</p>
-											<p className="job-description">{app.description}</p>
-											<div className="application-status">
-												Status: <span className={`status-badge status-${app.status}`}>{statusLabel(app.status)}</span>
-											</div>
-										</div>
+										<JobSummary job={app} />
+										{applicationActions(app)}
 									</div>
 								))}
 							</div>
@@ -235,22 +254,24 @@ export default function FreelancerPage() {
 				</div>
 			)}
 
-			{withdrawConfirm && (
-				<div className="overlay">
-					<div className="overlay-content">
-						<h3 className="card-title">Confirm Withdrawal</h3>
-						<p>Are you sure you want to withdraw your application for this position?</p>
-						<div className="button-row">
-							<button className="button danger" onClick={() => handleWithdraw(withdrawConfirm)}>
-								Yes, Withdraw
-							</button>
-							<button className="button secondary" onClick={() => setWithdrawConfirm(null)}>
-								Cancel
-							</button>
-						</div>
-					</div>
+			<dialog
+				ref={withdrawDialog}
+				className="withdraw-dialog"
+				aria-labelledby="withdraw-title"
+				aria-describedby="withdraw-description"
+				onCancel={event => { if (withdrawing) event.preventDefault(); }}
+			>
+				<h2 id="withdraw-title" className="card-title">Withdraw application?</h2>
+				<p id="withdraw-description">Withdraw your application for <strong>{selectedJob?.title}</strong>?</p>
+				<div className="button-row">
+					<button type="button" className="button secondary" autoFocus disabled={withdrawing} onClick={() => withdrawDialog.current.close()}>
+						Cancel
+					</button>
+					<button type="button" className="button danger withdraw-action" disabled={withdrawing} onClick={handleWithdraw}>
+						{withdrawing ? 'Withdrawing…' : 'Yes, Withdraw'}
+					</button>
 				</div>
-			)}
+			</dialog>
 		</div>
 	);
 }
