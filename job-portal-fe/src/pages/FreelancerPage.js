@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { isCancel } from 'axios';
 import api from '../utils/axiosInstance.js';
 import { useSelector } from 'react-redux';
-import '../design/style.css';
+import { FreelancerIdentity, useFreelancerMotion } from '../components/FreelancerWorkspace.js';
 
 const statusLabels = {
 	pending: 'Pending',
@@ -20,11 +20,14 @@ function statusLabel(status) {
 
 function JobSummary({ job }) {
 	return (
-		<div className="job-content job-summary">
-			<h3 className="job-title"><span className="job-title-label">Job title</span>{job.title}</h3>
-			<p><strong>Company name:</strong> {job.companyName}</p>
-			<p><strong>Job location:</strong> {job.location}</p>
-			<p className="job-description">{job.description}</p>
+		<div className="fl-summary">
+			<span className="fl-label">Job title</span>
+			<h3>{job.title}</h3>
+			<dl className="fl-job-meta">
+				<div><dt>Company name</dt><dd>{job.companyName}</dd></div>
+				<div><dt>Job location</dt><dd>{job.location}</dd></div>
+			</dl>
+			<p className="fl-description">{job.description}</p>
 		</div>
 	);
 }
@@ -42,7 +45,12 @@ export default function FreelancerPage() {
 	const [applications, setApplications] = useState([]);
 	const [applicationsState, setApplicationsState] = useState('loading');
 	const [refreshCount, setRefreshCount] = useState(0);
-	const [showAppliedOverlay, setShowAppliedOverlay] = useState(false);
+	const [view, setView] = useState('available');
+	const [statusFilter, setStatusFilter] = useState('All statuses');
+	const [jobsState, setJobsState] = useState('loading');
+	const [jobsRetry, setJobsRetry] = useState(0);
+	const root = useFreelancerMotion();
+	const applied = view === 'applied';
 	const withdrawDialog = useRef(null);
 	const [selectedJob, setSelectedJob] = useState(null);
 	const [withdrawing, setWithdrawing] = useState(false);
@@ -54,16 +62,18 @@ export default function FreelancerPage() {
 
 	useEffect(() => {
 		const controller = new AbortController();
-		api.get(`/jobs`, { params: { page: currentPage, limit }, signal: controller.signal })
+		setJobsState('loading');
+		api.get('/jobs', { params: { page: currentPage, limit }, signal: controller.signal })
 			.then(({ data }) => {
 				setJobs(data.jobs);
+				setJobsState('ready');
 				setPagination(prev => ({ ...prev, totalPages: data.totalPages, totalJobs: data.totalJobs }));
 			})
 			.catch(err => {
-				if (!isCancel(err)) setErrorMessage('Could not load job listings.');
+				if (!isCancel(err)) setJobsState('error');
 			});
 		return () => controller.abort();
-	}, [currentPage, limit]);
+	}, [currentPage, limit, jobsRetry]);
 
 	useEffect(() => {
 		if (!email) return;
@@ -137,7 +147,7 @@ export default function FreelancerPage() {
 	);
 
 	const applicationActions = application => (
-		<div className="application-actions">
+		<div className="fl-applied-actions">
 			<span className={`status-badge status-${application.status}`}>
 				Application {statusLabel(application.status)}
 			</span>
@@ -149,6 +159,18 @@ export default function FreelancerPage() {
 		</div>
 	);
 
+	const visibleJobs = applied
+		? applications.filter(app => statusFilter === 'All statuses' || statusLabel(app.status) === statusFilter)
+		: jobs;
+	const listState = applied ? applicationsState : jobsState;
+	const jobCount = pagination.totalJobs;
+	const selectView = next => {
+		setView(next);
+		setErrorMessage('');
+		setSuccessMessage('');
+		if (next === 'applied') refreshApplications();
+	};
+
 	const feedback = (
 		<>
 			{errorMessage && <div className="alert alert-error" role="alert">{errorMessage}</div>}
@@ -157,105 +179,67 @@ export default function FreelancerPage() {
 	);
 
 	return (
-		<div className="page-layout freelancer-dashboard">
-			{applicationsState === 'error' && !showAppliedOverlay && applicationsError}
-			{!showAppliedOverlay && feedback}
-
-			<div className="job-container">
-				<div className="card">
-					<div className="card-header opportunities-header">
-						<h1 className="card-title">Available Opportunities</h1>
-						<span className="job-count">{pagination.totalJobs} total jobs</span>
-						<button className="profile-button" onClick={() => { setShowAppliedOverlay(true); refreshApplications(); }}>
-							Applied Jobs
-						</button>
+		<div ref={root} className="fl-workspace freelancer-dashboard">
+			<FreelancerIdentity user={user}>
+				<dl className="fl-stats">
+					<div><dt>Skills on profile</dt><dd>{user.skillsList?.length || 0}</dd></div>
+					<div><dt>Applications</dt><dd>{applicationsState === 'ready' ? applications.length : '—'}</dd></div>
+				</dl>
+			</FreelancerIdentity>
+			<section className="fl-main" aria-labelledby="jobs-heading" data-enter>
+				<header className="fl-header">
+					<h1 id="jobs-heading">Freelance jobs</h1>
+					<div className="fl-switcher" role="group" aria-label="Job lists">
+						<button aria-pressed={!applied} onClick={() => selectView('available')}>Available Opportunities</button>
+						<button aria-pressed={applied} onClick={() => selectView('applied')}>Applied Jobs</button>
 					</div>
-					<div className="card-content">
-						{jobs.length === 0 && pagination.currentPage === 1 ? (
-							<div className="empty-state">
-								<p className="no-jobs">No opportunities available at the moment.</p>
-								<p className="muted">Check back later for new job postings!</p>
-							</div>
-						) : jobs.length === 0 && pagination.currentPage > 1 ? (
-							<div className="empty-state">
-								<p className="no-jobs">No jobs found on this page.</p>
-							</div>
-						) : (
-							<div className="job-grid">
-								{jobs.map(job => {
-									const application = applicationsByJob.get(job.id);
-									return (
-										<div key={job.id} className="job-card-item">
-											<JobSummary job={job} />
-											<div className="job-actions">
-												{application ? applicationActions(application) : (
-													<button
-														onClick={() => handleApply(job)}
-														className="button primary"
-														disabled={applicationsState !== 'ready' || applyingJobIds.includes(job.id)}
-													>
-														{applyingJobIds.includes(job.id) ? 'Applying...' : 'Apply Now'}
-													</button>
-												)}
-											</div>
+				</header>
+				<div className="fl-toolbar">
+					<h2>{applied ? 'Your applications' : 'Available opportunities'}</h2>
+					{applied ? (
+						<select aria-label="Filter applications by status" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
+							{['All statuses', ...new Set(Object.values(statusLabels))].map(status => <option key={status}>{status}</option>)}
+						</select>
+					) : jobsState === 'ready' && <span>{jobCount} {jobCount === 1 ? 'job' : 'jobs'}</span>}
+				</div>
+				{feedback}
+				{!applied && applicationsState === 'error' && applicationsError}
+				{listState === 'loading' ? <p className="fl-empty" role="status">Loading {applied ? 'applications' : 'opportunities'}…</p>
+					: listState === 'error' ? (applied ? applicationsError : (
+						<div className="fl-empty" role="alert">Could not load opportunities. <button className="fl-link" onClick={() => setJobsRetry(n => n + 1)}>Retry</button></div>
+					)) : visibleJobs.length === 0 ? (
+						<p className="fl-empty">{applied ? (applications.length ? 'No applications match this status.' : "You haven't applied to any jobs yet.") : 'No opportunities available on this page.'}</p>
+					) : (
+						<div className="fl-feed" key={view + currentPage}>
+							{visibleJobs.map(job => {
+								const id = applied ? job.job_id : job.id;
+								const application = applied ? job : applicationsByJob.get(id);
+								return (
+									<article className="fl-job" key={id}>
+										<JobSummary job={job} />
+										<div className="fl-job-footer">
+											{application ? applicationActions(application) : (
+												<button className="fl-button" onClick={() => handleApply(job)} disabled={applicationsState !== 'ready' || applyingJobIds.includes(id)}>
+													{applyingJobIds.includes(id) ? 'Applying…' : 'Apply Now'}
+												</button>
+											)}
 										</div>
-									);
-								})}
-							</div>
-						)}
-					</div>
-				</div>
-
-				{pagination.totalPages > 1 && (
-					<div className="pagination-controls">
-						<button
-							onClick={() => handlePageChange(pagination.currentPage - 1)}
-							disabled={pagination.currentPage === 1}
-							className="pagination-button"
-						>
-							Previous
-						</button>
-						<span>Page {pagination.currentPage} of {pagination.totalPages}</span>
-						<button
-							onClick={() => handlePageChange(pagination.currentPage + 1)}
-							disabled={pagination.currentPage === pagination.totalPages}
-							className="pagination-button"
-						>
-							Next
-						</button>
-					</div>
+									</article>
+								);
+							})}
+						</div>
+					)}
+				{!applied && pagination.totalPages > 1 && (
+					<nav className="fl-pager" aria-label="Job pages">
+						<button className="fl-button quiet" disabled={currentPage === 1} onClick={() => handlePageChange(currentPage - 1)}>Previous</button>
+						<span>Page {currentPage} of {pagination.totalPages}</span>
+						<button className="fl-button quiet" disabled={currentPage === pagination.totalPages} onClick={() => handlePageChange(currentPage + 1)}>Next</button>
+					</nav>
 				)}
-			</div>
-
-			{showAppliedOverlay && (
-				<div className="overlay">
-					<div className="overlay-content">
-						<button className="close-overlay" aria-label="Close applied jobs" onClick={() => setShowAppliedOverlay(false)}>×</button>
-						<h2 className="card-title">Your Applied Jobs</h2>
-						{feedback}
-						{applicationsState === 'loading' ? (
-							<p role="status">Loading applications…</p>
-						) : applicationsState === 'error' ? applicationsError : applications.length === 0 ? (
-							<div className="empty-state">
-								<p>You haven't applied to any jobs yet.</p>
-								<p className="muted">Start exploring opportunities above!</p>
-							</div>
-						) : (
-							<div className="job-grid">
-								{applications.map(app => (
-									<div key={app.job_id} className="job-card-item">
-										<JobSummary job={app} />
-										{applicationActions(app)}
-									</div>
-								))}
-							</div>
-						)}
-					</div>
-				</div>
-			)}
-
+			</section>
 			<dialog
 				ref={withdrawDialog}
+				data-lenis-prevent
 				className="withdraw-dialog"
 				aria-labelledby="withdraw-title"
 				aria-describedby="withdraw-description"

@@ -1,0 +1,91 @@
+.fl-workspace, .fl-onboarding {
+  font-family: "Inter Variable", Inter, Arial, sans-serif;
+  color: #172b3d;
+  line-height: 1.5;
+}
+.fl-workspace {
+  width: min(1120px, 100%);
+  margin: 0 auto;
+  padding: 30px 20px 56px;
+  display: grid;
+  grid-template-columns: minmax(205px, 260px) minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+.fl-workspace h1, .fl-workspace h2, .fl-workspace h3 { text-align: left; color: #172b3d; margin: 0; }
+.fl-workspace h1 { font-size: clamp(1.7rem, 2.8vw, 2.35rem); line-height: 1.18; letter-spacing: -.045em; font-weight: 690; }
+.fl-workspace h2 { font-size: 1.14rem; letter-spacing: -.025em; font-weight: 650; }
+.fl-workspace button, .fl-workspace select, .fl-workspace input { font: inherit; }
+.fl-workspace :focus-visible, .fl-onboarding :focus-visible { outline: 3px solid #0a66c2; outline-offset: 3px; }
+.fl-identity { position: sticky; top: 76px; min-width: 0; }
+.fl-identity .fl-id-card { padding: 0; border-radius: 16px; }
+.fl-cover {
+  height: 94px;
+  background: radial-gradient(ellipse 75% 195% at 8% -38%, transparent 54%, #64a1bf 55% 69%, transparent 70%),
+    radial-gradient(ellipse 110% 155% at 95% 145%, #174c69 50%, #3e788f 51% 65%, transparent 66%), #c2dee7;
+}
+.fl-id-body { padding: 0 22px 22px; overflow-wrap: anywhere; }
+.fl-avatar {
+  position: relative; display: grid; place-items: center; width: 62px; height: 62px;
+  margin: -30px 0 12px; border-radius: 50%; border: 3px solid white; background: #153d58;
+  color: white; font-size: 1.22rem; letter-spacing: -.03em; font-weight: 650;
+}
+.fl-id-body > p, .fl-stats dt, .fl-label, .fl-job-meta dt, .fl-toolbar > span, .fl-pager span { color: #506477; font-size: .82rem; }
+.fl-stats { margin: 20px 0 0; border-top: 1px solid #dce4e9; padding-top: 12px; }
+.fl-stats div { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; padding-top: 5px; }
+.fl-stats dd { font-weight: 650; color: #125b92; }
+.fl-main { min-width: 0; }
+.fl-header, .fl-job, .fl-empty, .fl-panel {
+  border: 1px solid #d5dee4; background: white; border-radius: 16px; box-shadow: 0 2px 5px #15344808;
+}
+.fl-header { padding: 26px 28px 20px; }
+.fl-switcher { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 18px; }
+.fl-switcher button, .fl-workspace .fl-button, .fl-workspace .withdraw-action, .fl-link {
+  font-weight: 600; font-size: .875rem; cursor: pointer;
+}
+.fl-switcher button, .fl-workspace .fl-button {
+  padding: 9px 15px; min-height: 40px; border-radius: 24px; line-height: 1.3;
+}
+.fl-switcher button { background: #f0f4f6; border: 1px solid transparent; color: #405362; }
+.fl-switcher button:hover { background: #dceaf2; }
+.fl-switcher button[aria-pressed="true"] { background: #164c66; color: white; }
+.fl-toolbar, .fl-pager { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.fl-toolbar { margin: 22px 2px 12px; }
+.fl-toolbar select { border: 1px solid #bac8d2; border-radius: 8px; padding: 6px 10px; background: white; color: #334d60; font-size: .85rem; }
+.fl-feed { display: grid; gap: 12px; }
+.fl-job, .fl-empty, .fl-panel { padding: 22px 26px; overflow-wrap: anywhere; }
+.fl-job h3 { font-size: 1.25rem; line-height: 1.3; color: #104f81; letter-spacing: -.025em; }
+.fl-label { display: block; margin-bottom: 4px; }
+.fl-job-meta { display: flex; flex-wrap: wrap; gap: 10px 36px; margin: 14px 0; }
+.fl-job-meta dd { font-size: .95rem; font-weight: 550; margin: 0; }
+.fl-description { white-space: pre-line; color: #3c5160; font-size: .94rem; }
+.fl-job-footer { margin-top: 18px; border-top: 1px solid #e1e8ec; padding-top: 14px; }
+.fl-applied-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.fl-applied-actions .status-badge { text-transform: none; border-radius: 16px; }
+.fl-workspace .fl-button { background: #0a66c2; color: white; border: 1px solid #0a66c2; }
+.fl-workspace .fl-button:hover:enabled { background: #004182; }
+.fl-workspace .fl-button.quiet { color: #145b91; background: white; border-color: #a8c0d2; }
+.fl-workspace .fl-button.quiet:hover:enabled { background: #edf5fa; }
+.fl-workspace .fl-button:disabled { opacity: .55; cursor: default; }
+.fl-link { color: #0a66c2; background: transparent; border: 0; text-decoration: underline; }
+.fl-pager { margin-top: 16px; }
+.fl-workspace .alert { margin: 12px 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .fl-job { transition: border-color .18s, box-shadow .18s; }
+  .fl-job:hover, .fl-job:focus-within { border-color: #a6bfcd; box-shadow: 0 3px 12px #173b5210; }
+  .fl-feed { animation: fl-appear .22s ease-out; }
+  @keyframes fl-appear { from { opacity: .65; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fl-id-card .spotlight-card__light, .fl-id-card .spotlight-card__edge { display: none; }
+}
+@media (max-width: 720px) {
+  .fl-workspace { grid-template-columns: minmax(0, 1fr); padding: 16px 12px 36px; gap: 14px; }
+  .fl-identity { position: static; }
+  .fl-cover { height: 55px; }
+  .fl-avatar { width: 48px; height: 48px; margin-top: -22px; }
+  .fl-id-body { padding: 0 18px 16px; }
+  .fl-stats { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 10px; padding-top: 6px; }
+  .fl-stats div { gap: 6px; }
+  .fl-header, .fl-job, .fl-panel, .fl-empty { padding: 18px; }
+}
