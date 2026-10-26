@@ -89,3 +89,42 @@
   .fl-stats div { gap: 6px; }
   .fl-header, .fl-job, .fl-panel, .fl-empty { padding: 18px; }
 }
+
+.fl-profile { display: grid; gap: 16px; }
+.fl-panel-heading, .fl-skill-row, .fl-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; }
+.fl-panel-heading, .fl-skill-row { justify-content: space-between; }
+.fl-skills { list-style: none; margin: 12px 0 0; padding: 0; }
+.fl-skills > li { border-top: 1px solid #dfe7ed; padding: 15px 0; }
+.fl-skills > li:last-child { padding-bottom: 0; }
+.fl-skill-row h3 { font-size: 1rem; text-align: left; margin: 0; color: #18394b; }
+.fl-skill-row p, .fl-muted { font-size: .88rem; color: #506477; }
+.fl-muted { margin-top: 12px; }
+.fl-controls .fl-link, .fl-onboarding .fl-link { padding: 5px 2px; text-underline-offset: 3px; }
+.fl-controls .danger { color: #a42334; }
+.fl-link:disabled { opacity: .5; cursor: default; }
+.fl-editor { padding: 16px; border: 1px solid #cbdbe6; border-radius: 12px; background: #f5f9fb; margin-top: 12px; }
+.fl-editor fieldset { border: 0; min-width: 0; padding: 0; }
+.fl-editor legend { font-size: 1rem; font-weight: 650; margin-bottom: 12px; }
+.fl-fields { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 14px; }
+.fl-fields label { display: block; font-weight: 600; font-size: .875rem; margin-bottom: 6px; color: #344c5c; }
+.fl-fields input, .fl-onboarding input.input {
+  width: 100%; min-width: 0; border: 1px solid #9eafba; border-radius: 8px;
+  padding: 10px 12px; margin: 0; background: white; color: #172b3d; font: inherit;
+}
+.fl-fields input[aria-invalid="true"] { border-color: #b52134; }
+.fl-editor .fl-controls { margin-top: 16px; }
+.fl-onboarding.page-layout { max-width: 800px; }
+.fl-onboarding .page-header { margin: 0 auto 12px; padding: 16px 0; background: transparent; box-shadow: none; border: 0; }
+.fl-onboarding .page-title { font-size: clamp(1.65rem, 3vw, 2.25rem); text-align: left; color: #17374c; letter-spacing: -.035em; }
+.fl-onboarding .form-container { width: 100%; max-width: none; border: 1px solid #d5dee4; border-radius: 16px; padding: clamp(16px, 4vw, 32px); }
+.fl-onboarding .section-title { text-align: left; color: #18394b; border-color: #dfe7ed; }
+.fl-onboarding .role-option input:checked + label { background: #164c66; border-color: #164c66; color: white; }
+.fl-onboarding .role-option input:focus-visible + label { outline: 3px solid #0a66c2; outline-offset: 2px; }
+.fl-onboarding .button-row { justify-content: flex-start; flex-wrap: wrap; }
+.fl-onboarding .button { font: inherit; font-weight: 600; border-radius: 24px; }
+.fl-onboarding .button.primary { background: #0a66c2; color: white; }
+.fl-onboarding .button.primary:hover { background: #004182; }
+@media (max-width: 540px) {
+  .fl-fields { grid-template-columns: minmax(0, 1fr); }
+  .fl-skill-row { align-items: flex-start; }
+}

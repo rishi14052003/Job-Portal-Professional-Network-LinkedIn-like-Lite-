@@ -6,7 +6,10 @@ import { Building, Pencil, User } from "lucide-react";
 import "../design/style.css";
 
 import api from '../utils/axiosInstance.js';
-import ExperienceInput, { MAX_EXPERIENCE_YEARS } from '../components/ExperienceInput.js';
+import { MAX_EXPERIENCE_YEARS } from '../components/ExperienceInput.js';
+
+import FreelancerSkillFields from '../components/FreelancerSkillFields.js';
+import { useFreelancerMotion } from '../components/FreelancerWorkspace.js';
 
 function Details() {
   const user = useSelector((state) => state.user);
@@ -25,6 +28,8 @@ function Details() {
   const [error, setError] = useState("");
   const [editingIndex, setEditingIndex] = useState(null);
   const [entrySaved, setEntrySaved] = useState(false);
+  const isFreelancer = role === "freelancer";
+  const root = useFreelancerMotion(isFreelancer);
   const dispatch = useDispatch();
   const navigate = useNavigate();
 
@@ -90,7 +95,11 @@ function Details() {
         return;
       }
     }
-    if (role === "freelancer" && skillsList.length === 0) {
+    if (isFreelancer && (skills.trim() || experience !== "")) {
+      setError("Add the skill before saving your profile.");
+      return;
+    }
+    if (isFreelancer && skillsList.length === 0) {
       setError("Please add at least one skill");
       return;
     }
@@ -185,13 +194,13 @@ function Details() {
   };
 
   return (
-    <div className="page-layout">
-      <div className="page-header">
-        <h1 className="page-title">Complete Your Profile</h1>
-        <p className="page-subtitle">Tell us about yourself to get started with Workaholic</p>
+    <div ref={root} className={isFreelancer ? "page-layout fl-onboarding" : "page-layout"}>
+      <div className="page-header" data-enter>
+        <h1 className="page-title">{isFreelancer ? "Complete your freelancer profile" : "Complete Your Profile"}</h1>
+        {!isFreelancer && <p className="page-subtitle">Tell us about yourself to get started with Workaholic</p>}
       </div>
 
-      <div className="form-container">
+      <div className="form-container" data-enter>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -202,8 +211,9 @@ function Details() {
             <h2 className="section-title">Basic Information</h2>
             
             <div className="form-group">
-              <label className="form-label">First Name</label>
+              <label htmlFor="profile-first-name" className="form-label">First Name</label>
               <input
+                id="profile-first-name"
                 type="text"
                 placeholder="Enter your first name"
                 value={firstName}
@@ -213,8 +223,9 @@ function Details() {
             </div>
             
             <div className="form-group">
-              <label className="form-label">Last Name</label>
+              <label htmlFor="profile-last-name" className="form-label">Last Name</label>
               <input
+                id="profile-last-name"
                 type="text"
                 placeholder="Enter your last name"
                 value={lastName}
@@ -224,8 +235,9 @@ function Details() {
             </div>
             
             <div className="form-group">
-              <label className="form-label">Age</label>
+              <label htmlFor="profile-age" className="form-label">Age</label>
               <input
+                id="profile-age"
                 type="number"
                 min="18"
                 max="65"
@@ -330,24 +342,12 @@ function Details() {
             <div className="form-section" onChange={() => setEntrySaved(false)}>
               <h2 className="section-title">Skills & Experience</h2>
               
-              <div className="form-group">
-                <label className="form-label">Skills</label>
-                <input
-                  type="text"
-                  placeholder="e.g., JavaScript, React, Node.js"
-                  value={skills}
-                  onChange={(e) => setSkills(e.target.value)}
-                  className="input"
-                />
-              </div>
-              <div className="form-group">
-                <ExperienceInput
-                  labelClassName="form-label"
-                  value={experience}
-                  onChange={setExperience}
-                  className="input"
-                />
-              </div>
+              <FreelancerSkillFields
+                skill={skills}
+                experience={experience}
+                onSkillChange={setSkills}
+                onExperienceChange={setExperience}
+              />
               <div className="button-row">
                 <button
                   type="button"
@@ -359,18 +359,11 @@ function Details() {
                 {editingIndex !== null && <button type="button" className="button secondary" onClick={cancelEdit}>Cancel</button>}
               </div>
               
-              <ul className="output skills-list">
+              <ul className="fl-skills">
                 {skillsList.map((item, index) => (
-                  <li key={index} className="entry-item">
-                    <div className="entry-text">
-                      <strong>Skill:</strong> {item.skills}
-                    </div>
-                    <div className="entry-text">
-                      <strong>Experience:</strong> {item.experience} years
-                    </div>
-                    <button type="button" className="details-edit" aria-label={`Edit skill ${item.skills}`} onClick={() => editEntry(index)} disabled={editingIndex !== null}>
-                      <Pencil size={14} aria-hidden="true" /> Edit
-                    </button>
+                  <li key={index} className="fl-skill-row">
+                    <div><h3>{item.skills}</h3><p>{item.experience} {Number(item.experience) === 1 ? 'year' : 'years'} of experience</p></div>
+                    <button type="button" className="fl-link" aria-label={`Edit skill ${item.skills}`} onClick={() => editEntry(index)} disabled={editingIndex !== null}>Edit</button>
                   </li>
                 ))}
               </ul>
@@ -378,7 +371,7 @@ function Details() {
           )}
 
           {entrySaved && <div className="alert alert-success" role="status">Data Saved Successfully !</div>}
-          {error && <div className="alert alert-error">{error}</div>}
+          {error && <div className="alert alert-error" role="alert">{error}</div>}
 
           <div className="button-row">
             <button type="submit" className="button primary">

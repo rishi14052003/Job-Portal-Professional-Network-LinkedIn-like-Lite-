@@ -1,272 +1,162 @@
-import React, { useState, useEffect } from "react"
-import { useSelector, useDispatch } from "react-redux"
-import { useNavigate } from "react-router-dom"
-import { logout, updateDetails } from "../redux/userSlice.js"
-import { User, Edit2, Save, X, Briefcase, Award, Clock, LogOut } from 'lucide-react'
-import axiosInstance from "../utils/axiosInstance.js"
-import ExperienceInput, { MAX_EXPERIENCE_YEARS } from "../components/ExperienceInput.js"
-import "../design/style.css"
+import React, { useEffect, useRef, useState } from 'react';
+import { useSelector, useDispatch } from 'react-redux';
+import { updateDetails } from '../redux/userSlice.js';
+import api from '../utils/axiosInstance.js';
+import FreelancerSkillFields from '../components/FreelancerSkillFields.js';
+import { MAX_EXPERIENCE_YEARS } from '../components/ExperienceInput.js';
+import { FreelancerIdentity, useFreelancerMotion } from '../components/FreelancerWorkspace.js';
 
-function Freelancer() {
-  const user = useSelector((state) => state.user)
-  const dispatch = useDispatch()
-  const navigate = useNavigate()
-  
-  const [skills, setSkills] = useState("")
-  const [experience, setExperience] = useState("")
-  const [editing, setEditing] = useState(false)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState("")
-  const [success, setSuccess] = useState("")
-
-  const skillsList = user.skillsList || []
+export default function Freelancer() {
+  const user = useSelector(state => state.user);
+  const dispatch = useDispatch();
+  const [profileState, setProfileState] = useState('loading');
+  const [retry, setRetry] = useState(0);
+  const [editing, setEditing] = useState(null);
+  const [removing, setRemoving] = useState(null);
+  const [skill, setSkill] = useState('');
+  const [experience, setExperience] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+  const addButton = useRef(null);
+  const trigger = useRef(null);
+  const root = useFreelancerMotion(profileState === 'ready');
+  const skills = user.skillsList || [];
 
   useEffect(() => {
-    const controller = new AbortController()
-    setLoading(true)
-    axiosInstance.get('/users/profile', { signal: controller.signal })
+    const controller = new AbortController();
+    setProfileState('loading');
+    api.get('/users/profile', { signal: controller.signal })
       .then(({ data }) => {
-        const details = data.userDetails
-        dispatch(updateDetails(details))
+        dispatch(updateDetails(data.userDetails));
+        setProfileState('ready');
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setError('Failed to load your profile.')
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false)
-      })
-    return () => controller.abort()
-  }, [user.user_email, dispatch])
+      .catch(() => { if (!controller.signal.aborted) setProfileState('error'); });
+    return () => controller.abort();
+  }, [user.user_email, dispatch, retry]);
 
-  const handleEdit = () => {
-    setEditing(true)
-    setError('')
-    setSuccess('')
+  useEffect(() => {
+    if (editing !== null || removing !== null || saving || !trigger.current) return;
+    const button = trigger.current;
+    trigger.current = null;
+    if (button.isConnected && !button.disabled) button.focus();
+    else addButton.current?.focus();
+  }, [editing, removing, saving]);
+
+  function startEdit(index, button) {
+    trigger.current = button;
+    setEditing(index);
+    setSkill(skills[index]?.skills || '');
+    setExperience(String(skills[index]?.experience ?? ''));
+    setRemoving(null);
+    setError('');
+    setSuccess('');
   }
 
-  const handleCancel = () => {
-    setEditing(false)
-    setSkills('')
-    setExperience('')
-    setError('')
-    setSuccess('')
+  function closeEditor() {
+    setEditing(null);
+    setRemoving(null);
+    setError('');
   }
 
-  const handleAddSkill = async () => {
-    if (Number(experience) > MAX_EXPERIENCE_YEARS) return
-    if (!skills.trim() || !experience.trim()) {
-      setError('Please provide both skill and experience')
-      return
-    }
-
-    const expNum = Number(experience)
-    if (isNaN(expNum) || expNum < 0) {
-      setError('Experience must be a valid positive number')
-      return
-    }
-
+  async function persist(updatedSkills, message) {
+    if (saving) return;
+    setSaving(true);
+    setError('');
+    setSuccess('');
     try {
-      const updatedSkillsList = [...skillsList, { skills: skills.trim(), experience: expNum }]
-
-      const res = await axiosInstance.put(
-        '/users/update',
-        {
-          name: user.name,
-          age: user.age,
-          role: user.role,
-          skillsList: updatedSkillsList,
-          experience: experience.trim(),
-        }
-      )
-
-      if (res.data.success) {
-        dispatch(updateDetails(res.data.userDetails))
-
-        setSuccess('Skill added successfully!')
-        setSkills('')
-        setExperience('')
-      } else {
-        setError(res.data.message || 'Failed to add skill')
-      }
+      const { data } = await api.put('/users/update', {
+        name: user.name, age: user.age, role: user.role, skillsList: updatedSkills
+      });
+      if (!data.success) throw new Error(data.message || 'Could not save your skills.');
+      dispatch(updateDetails(data.userDetails));
+      closeEditor();
+      setSuccess(message);
     } catch (err) {
-      console.error('Error adding skill:', err)
-      setError('Failed to add skill')
+      setError(err.response?.data?.message || err.message || 'Could not save your skills.');
+    } finally {
+      setSaving(false);
     }
   }
 
-  const handleDeleteSkill = async (indexToDelete) => {
-    try {
-      const updatedSkillsList = skillsList.filter((_, index) => index !== indexToDelete)
-
-      const res = await axiosInstance.put(
-        '/users/update',
-        {
-          name: user.name,
-          age: user.age,
-          role: user.role,
-          skillsList: updatedSkillsList,
-        }
-      )
-
-      if (res.data.success) {
-        dispatch(updateDetails(res.data.userDetails))
-
-        setSuccess('Skill deleted successfully!')
-      } else {
-        setError(res.data.message || 'Failed to delete skill')
-      }
-    } catch (err) {
-      console.error('Error deleting skill:', err)
-      setError('Failed to delete skill')
+  function saveSkill(event) {
+    event.preventDefault();
+    const years = Number(experience);
+    if (years > MAX_EXPERIENCE_YEARS) return;
+    if (!skill.trim() || !experience.trim() || !Number.isFinite(years) || years < 0) {
+      setError('Enter a skill and a valid number of years.');
+      return;
     }
+    const entry = { skills: skill.trim(), experience: years };
+    const next = editing === 'new' ? [...skills, entry] : skills.map((item, i) => i === editing ? entry : item);
+    persist(next, 'Data Saved Successfully !');
   }
 
-  const handleLogout = () => {
-    localStorage.removeItem("token")
-    localStorage.removeItem("user")
-    dispatch(logout())
-    navigate("/signin")
-  }
-
-  if (loading) {
-    return (
-      <div className="profile-loading">
-        <div className="loading-spinner"></div>
-        <p>Loading freelancer profile...</p>
-      </div>
-    )
-  }
+  const editor = (
+    <form className="fl-editor" onSubmit={saveSkill}>
+      <fieldset disabled={saving}>
+        <legend>{editing === 'new' ? 'Add a skill' : 'Edit skill'}</legend>
+        <FreelancerSkillFields skill={skill} experience={experience} onSkillChange={setSkill} onExperienceChange={setExperience} focusSkill />
+        <div className="fl-controls">
+          <button className="fl-button" type="submit">{saving ? 'Saving…' : 'Save skill'}</button>
+          <button className="fl-button quiet" type="button" onClick={closeEditor}>Cancel</button>
+        </div>
+      </fieldset>
+    </form>
+  );
 
   return (
-    <div className="profile-container">
-      <div className="profile-header">
-        <div className="profile-avatar">
-          <User size={48} />
-        </div>
-        <div className="profile-info">
-          <h1 className="profile-name">{user.name || 'Freelancer'}</h1>
-          <p className="profile-role">Freelancer Account</p>
-          <div className="profile-stats">
-            <div className="stat-item">
-              <Briefcase size={20} />
-              <span>{skillsList.length} Skills</span>
-            </div>
-            <div className="stat-item">
-              <Award size={20} />
-              <span>Experience</span>
-            </div>
-          </div>
-        </div>
-        <div className="profile-actions">
-          {!editing ? (
-            <button className="btn-edit" onClick={handleEdit}>
-              <Edit2 size={16} />
-              Add Skills
-            </button>
+    <div className="fl-workspace" ref={root}>
+      <FreelancerIdentity user={user}>
+        <dl className="fl-stats"><div><dt>Skills on profile</dt><dd>{skills.length}</dd></div></dl>
+      </FreelancerIdentity>
+      <div className="fl-main fl-profile" data-enter>
+        <header className="fl-header"><h1>Freelancer profile</h1></header>
+        {profileState === 'loading' ? <p className="fl-empty" role="status">Loading profile…</p>
+          : profileState === 'error' ? (
+            <div className="fl-empty" role="alert">Could not load your profile. <button className="fl-link" onClick={() => setRetry(n => n + 1)}>Retry</button></div>
           ) : (
-            <div className="edit-actions">
-              <button className="btn-save" onClick={handleAddSkill}>
-                <Save size={16} />
-                Add
-              </button>
-              <button className="btn-cancel" onClick={handleCancel}>
-                <X size={16} />
-                Cancel
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
-
-      <div className="profile-content">
-        <div className="profile-card">
-          <div className="card-header">
-            <h2>Skills & Experience</h2>
-          </div>
-          <div className="card-body">
-            {error && <div className="alert alert-error">{error}</div>}
-            {success && <div className="alert alert-success">{success}</div>}
-
-            {editing && (
-              <div className="skill-form">
-                <div className="form-row">
-                  <div className="form-group">
-                    <label className="info-label">Skill</label>
-                    <input
-                      type="text"
-                      value={skills}
-                      onChange={(e) => setSkills(e.target.value)}
-                      className="info-input"
-                      placeholder="e.g., JavaScript, React, Node.js"
-                    />
-                  </div>
-                  <div className="form-group">
-                    <ExperienceInput
-                      labelClassName="info-label"
-                      value={experience}
-                      onChange={setExperience}
-                      className="info-input"
-                    />
-                  </div>
-                </div>
+          <>
+            <section className="fl-panel" aria-labelledby="skills-heading">
+              <div className="fl-panel-heading">
+                <h2 id="skills-heading">Skills &amp; experience</h2>
+                <button ref={addButton} className="fl-button" disabled={editing !== null || removing !== null || saving} onClick={e => startEdit('new', e.currentTarget)}>Add skill</button>
               </div>
-            )}
-
-            <div className="skills-list">
-              {skillsList.length === 0 ? (
-                <div className="empty-state">
-                  <Briefcase size={48} />
-                  <p>No skills added yet</p>
-                  <p>Click "Add Skills" to get started</p>
-                </div>
-              ) : (
-                skillsList.map((skill, index) => (
-                  <div key={index} className="skill-item">
-                    <div className="skill-info">
-                      <h3 className="skill-name">{skill.skills}</h3>
-                      <div className="skill-experience">
-                        <Clock size={16} />
-                        <span>{skill.experience} years</span>
+              {error && <p className="alert alert-error" role="alert">{error}</p>}
+              {success && <p className="alert alert-success" role="status">{success}</p>}
+              {editing === 'new' && editor}
+              {!skills.length && editing === null && <p className="fl-muted">Add your first skill and the years you’ve spent using it.</p>}
+              <ul className="fl-skills">
+                {skills.map((entry, index) => (
+                  <li key={index}>
+                    {editing === index ? editor : (
+                      <div className="fl-skill-row">
+                        <div><h3>{entry.skills}</h3><p>{entry.experience} {Number(entry.experience) === 1 ? 'year' : 'years'} of experience</p></div>
+                        {removing === index ? (
+                          <div className="fl-controls" role="group" aria-label={`Confirm removal of ${entry.skills}`}>
+                            <span>Remove this skill?</span>
+                            <button className="fl-link danger" disabled={saving} onClick={() => persist(skills.filter((_, i) => i !== index), 'Skill removed.')}>{saving ? 'Removing…' : 'Yes, remove'}</button>
+                            <button className="fl-link" disabled={saving} onClick={() => setRemoving(null)}>Cancel</button>
+                          </div>
+                        ) : (
+                          <div className="fl-controls">
+                            <button className="fl-link" aria-label={`Edit ${entry.skills}`} disabled={editing !== null || removing !== null || saving} onClick={e => startEdit(index, e.currentTarget)}>Edit</button>
+                            <button className="fl-link danger" aria-label={`Remove ${entry.skills}`} disabled={editing !== null || removing !== null || saving} onClick={e => { trigger.current = e.currentTarget; setRemoving(index); setError(''); setSuccess(''); }}>Remove</button>
+                          </div>
+                        )}
                       </div>
-                    </div>
-                    <button 
-                      className="btn-delete"
-                      onClick={() => handleDeleteSkill(index)}
-                    >
-                      <X size={16} />
-                    </button>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        </div>
-
-        <div className="profile-card">
-          <div className="card-header">
-            <h2>Personal Information</h2>
-          </div>
-          <div className="card-body">
-            <div className="info-grid">
-              <div className="info-item">
-                <label className="info-label">Email</label>
-                <p className="info-value">{user.user_email}</p>
-              </div>
-              <div className="info-item">
-                <label className="info-label">Age</label>
-                <p className="info-value">{user.age || 'Not specified'}</p>
-              </div>
-            </div>
-          </div>
-        </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+            <section className="fl-panel" aria-labelledby="personal-heading">
+              <h2 id="personal-heading">Personal information</h2>
+              <dl className="fl-job-meta"><div><dt>Email</dt><dd>{user.user_email}</dd></div><div><dt>Age</dt><dd>{user.age ?? 'Not specified'}</dd></div></dl>
+            </section>
+          </>
+        )}
       </div>
-
-      <button className="logout-btn" onClick={handleLogout}>
-        <LogOut size={16} />
-        Sign Out
-      </button>
     </div>
-  )
+  );
 }
-
-export default Freelancer
