@@ -1,0 +1,32 @@
+.co-workspace .fl-cover {
+  background: linear-gradient(125deg, transparent 40%, #6596aa 40% 51%, transparent 51%),
+    linear-gradient(126deg, #153d58 24%, #315f79 24% 65%, #b4d3de 65%);
+}
+.co-workspace .fl-avatar { border-radius: 14px; }
+.co-header {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px;
+  padding: clamp(20px, 4vw, 32px); background: #173e55; border-radius: 16px; color: white;
+}
+.co-header h1 { color: white; }
+.co-header .fl-button { background: white; color: #104f81; border-color: transparent; }
+.co-header .fl-button:hover:enabled { background: #dfedf5; }
+.co-job-actions, .co-applicants li {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+}
+.co-applicants { margin-top: 16px; padding: 16px; border-radius: 10px; background: #f0f5f8; }
+.co-applicants ul { list-style: none; padding: 0; }
+.co-applicants li { padding: 12px 0; border-top: 1px solid #cedde5; }
+.co-applicants h4 { margin-bottom: 8px; font-size: 1rem; }
+.co-applicants p, .co-composer details { color: #466071; font-size: .875rem; }
+.co-composer { margin-top: 16px; }
+.co-composer fieldset { margin-top: 16px; border: 0; min-width: 0; display: grid; gap: 12px; }
+.co-composer fieldset > label { font-size: .875rem; font-weight: 600; }
+.co-composer textarea { width: 100%; resize: vertical; background: white; border: 1px solid #9eafba; border-radius: 8px; padding: 10px 12px; font: inherit; }
+.co-composer summary { cursor: pointer; font-weight: 600; }
+.co-composer details p { margin: 8px 0; }
+.co-dialog .fl-controls { justify-content: flex-end; }
+.co-workspace .co-danger { background: #a42739; border-color: #a42739; }
+.co-workspace .co-danger:hover:enabled { background: #801a2a; }
+@media (prefers-reduced-motion: no-preference) {
+  .co-applicants, .co-composer, .co-dialog[open] { animation: fl-appear .2s ease-out; }
+}

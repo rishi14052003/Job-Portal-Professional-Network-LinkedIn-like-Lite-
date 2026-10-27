@@ -1,379 +1,202 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
 import api from '../utils/axiosInstance.js';
-import '../design/style.css';
+import { WorkspaceIdentity, useWorkspaceMotion } from '../components/Workspace.js';
+import '../design/company.css';
+
+const emptyDraft = { title: '', location: '', description: '' };
+
+function Applicants({ job, onDecision, revision }) {
+  const [rows, setRows] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    setRows(null);
+    setFailed(false);
+    api.get(`/jobs/${job.id}/applications`, { signal: controller.signal })
+      .then(({ data }) => setRows(data))
+      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    return () => controller.abort();
+  }, [job.id, revision, retry]);
+
+  return (
+    <section id={`applicants-${job.id}`} className="co-applicants" aria-label={`Applicants for ${job.title}`}>
+      <h4>Applicants</h4>
+      {failed ? <p role="alert">Could not load applicants. <button className="fl-link" onClick={() => setRetry(n => n + 1)}>Retry</button></p>
+        : !rows ? <p role="status">Loading applicants…</p>
+        : !rows.length ? <p>No applications yet.</p>
+        : <ul>{rows.map(app => (
+          <li key={app.applicationId}>
+            <div><strong>{app.name || app.user_email}</strong>{app.name && <p>{app.user_email}</p>}</div>
+            <div className="fl-controls">
+              <span className={`status-badge status-${app.status}`}>{app.status}</span>
+              {['pending', 'reviewing'].includes(app.status) && <>
+                <button className="fl-button quiet" onClick={() => onDecision('accept', job, app)}>Accept</button>
+                <button className="fl-link danger" onClick={() => onDecision('reject', job, app)}>Reject</button>
+              </>}
+            </div>
+          </li>
+        ))}</ul>}
+    </section>
+  );
+}
 
 export default function CompanyPage() {
   const user = useSelector(state => state.user);
-
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [location, setLocation] = useState('');
+  const root = useWorkspaceMotion();
   const [jobs, setJobs] = useState([]);
-  const [jobsApplicants, setJobsApplicants] = useState({});
-  const [expandedJobId, setExpandedJobId] = useState(null);
-  const [editingJobId, setEditingJobId] = useState(null);
-  const [updateLoading, setUpdateLoading] = useState(false);
-  const [deleteLoadingId, setDeleteLoadingId] = useState(null);
-  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
-  const [confirmRespond, setConfirmRespond] = useState({ applicationId: null, action: null });
-  const [errorMessage, setErrorMessage] = useState('');
-  const [successMessage, setSuccessMessage] = useState('');
-
-  const clearMessages = (delay = 3000) => {
-    setTimeout(() => {
-      setErrorMessage('');
-      setSuccessMessage('');
-    }, delay);
-  };
-
-
-  const fetchJobs = useCallback(async () => {
-    try {
-      const { data } = await api.get('/jobs/mine');
-      setJobs(data.jobs);
-    } catch {
-      setErrorMessage('Failed to fetch jobs.');
-      clearMessages();
-    }
-  }, []);
-
-  const fetchApplicants = async (jobId) => {
-    try {
-      const res = await api.get(`/jobs/${jobId}/applications`);
-      setJobsApplicants(prev => ({ ...prev, [jobId]: res.data }));
-    } 
-    catch {
-      setJobsApplicants(prev => ({ ...prev, [jobId]: [] }));
-    }
-  };
+  const [jobsState, setJobsState] = useState('loading');
+  const [revision, setRevision] = useState(0);
+  const [composing, setComposing] = useState(false);
+  const [editingId, setEditingId] = useState(null);
+  const [draft, setDraft] = useState(emptyDraft);
+  const [expanded, setExpanded] = useState(null);
+  const [decision, setDecision] = useState(null);
+  const dialog = useRef(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const refresh = () => setRevision(n => n + 1);
 
   useEffect(() => {
-    if (user.user_email) fetchJobs();
-  }, [user.user_email, fetchJobs]);
+    const controller = new AbortController();
+    setJobsState('loading');
+    api.get('/jobs/mine', { signal: controller.signal })
+      .then(({ data }) => { setJobs(data.jobs); setJobsState('ready'); })
+      .catch(() => { if (!controller.signal.aborted) setJobsState('error'); });
+    return () => controller.abort();
+  }, [revision, user.user_email]);
 
-  const handlePostOrUpdate = async () => {
-    if (!title || !description || !location) {
-      setErrorMessage('Title, location and description are required.');
-      clearMessages();
+  function openEditor(job) {
+    setDraft(job ? { title: job.title, location: job.location, description: job.description } : emptyDraft);
+    setEditingId(job?.id ?? null);
+    setError('');
+    setNotice('');
+    setComposing(true);
+  }
+
+  async function saveJob(event) {
+    event.preventDefault();
+    if (busy) return;
+    const values = { title: draft.title.trim(), location: draft.location.trim(), description: draft.description.trim() };
+    if (!values.title || !values.location || !values.description) {
+      setError('Enter a job title, location, and description.');
       return;
     }
-
-    setUpdateLoading(true);
+    setBusy(true);
+    setError('');
+    setNotice('');
     try {
-      if (editingJobId) {
-        await api.put(`/jobs/${editingJobId}`, { title, description, location });
-        setSuccessMessage('Job updated successfully!');
-        setEditingJobId(null);
-      } else {
-        await api.post(`/jobs/create`, { title, description, location });
-        setSuccessMessage('Job posted successfully!');
-      }
-      setTitle(''); setDescription(''); setLocation('');
-      await fetchJobs();
-    } catch {
-      setErrorMessage(editingJobId ? 'Update failed.' : 'Failed to post job.');
-    } finally {
-      setUpdateLoading(false);
-      clearMessages();
-    }
-  };
-
-  const handleEditClick = (job) => {
-    setEditingJobId(job.id);
-    setTitle(job.title);
-    setDescription(job.description);
-    setLocation(job.location);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const handleCancelEdit = () => {
-    setEditingJobId(null);
-    setTitle(''); setDescription(''); setLocation('');
-  };
-
-  const handleDeleteJob = async (jobId) => {
-    try {
-      setDeleteLoadingId(jobId);
-      await api.delete(`/jobs/${jobId}`);
-      setSuccessMessage('Job deleted successfully!');
-      fetchJobs();
-      setConfirmDeleteId(null);
-    } catch {
-      setErrorMessage('Delete failed.');
-    } finally {
-      setDeleteLoadingId(null);
-      clearMessages();
-    }
-  };
-
-  const handleRespond = (applicationId, action) => setConfirmRespond({ applicationId, action });
-
-  const confirmRespondYes = async () => {
-    const { applicationId, action } = confirmRespond;
-    if (!applicationId || !action) return;
-    try {
-      const { data } = await api.put(`/jobs/applications/${applicationId}/respond`, { action });
-      const jobId = Object.keys(jobsApplicants).find(k => (jobsApplicants[k] || []).some(a => a.applicationId === applicationId));
-      if (jobId) fetchApplicants(jobId);
-      setSuccessMessage(data.message);
+      if (editingId === null) await api.post('/jobs/create', values);
+      else await api.put(`/jobs/${editingId}`, values);
+      setNotice(editingId === null ? 'Job posted successfully.' : 'Job updated successfully.');
+      setComposing(false);
+      refresh();
     } catch (err) {
-      setErrorMessage(err.response?.data?.message || 'Response failed.');
-      if (expandedJobId) fetchApplicants(expandedJobId);
+      setError(err.response?.data?.message || 'Could not save this job. Please try again.');
+    } finally { setBusy(false); }
+  }
+
+  function ask(action, job, applicant) {
+    setDecision({ action, job, applicant });
+    setError('');
+    setNotice('');
+    dialog.current.showModal();
+  }
+
+  async function confirm() {
+    if (busy || !decision) return;
+    const { action, job, applicant } = decision;
+    setBusy(true);
+    setError('');
+    try {
+      if (action === 'delete') {
+        await api.delete(`/jobs/${job.id}`);
+        setExpanded(null);
+        setNotice('Job deleted successfully.');
+      } else {
+        const { data } = await api.put(`/jobs/applications/${applicant.applicationId}/respond`, { action });
+        setNotice(data.message);
+      }
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not complete this action. Please try again.');
     } finally {
-      setConfirmRespond({ applicationId: null, action: null });
-      clearMessages();
+      setBusy(false);
+      dialog.current?.close();
+      refresh();
     }
-  };
+  }
 
-  const confirmRespondNo = () => setConfirmRespond({ applicationId: null, action: null });
-
-  const toggleApplicants = (jobId) => {
-    if (expandedJobId === jobId) setExpandedJobId(null);
-    else {
-      setExpandedJobId(jobId);
-      fetchApplicants(jobId);
-    }
-  };
+  const ready = jobsState === 'ready';
+  const field = key => ({ value: draft[key], onChange: e => setDraft({ ...draft, [key]: e.target.value }), required: true });
 
   return (
-    <div className="page-layout">
-      {errorMessage && <div className="alert alert-error">{errorMessage}</div>}
-      {successMessage && <div className="alert alert-success">{successMessage}</div>}
-
-      <div className="content-grid">
-        <div className="main-content">
-          <div className="card">
-            <div className="card-header">
-              <h1 className="card-title">{editingJobId ? 'Edit Job' : 'Post a New Job'}</h1>
-            </div>
-            <div className="card-content">
-              <div className="form-section">
-                <div className="form-group">
-                  <label className="form-label">Job Title*</label>
-                  <input 
-                    type="text" 
-                    value={title} 
-                    onChange={e => setTitle(e.target.value)} 
-                    className="input" 
-                    placeholder="e.g. Senior Software Developer" 
-                  />
-                </div>
-
-                <div className="form-group">
-                  <label className="form-label">Location*</label>
-                  <input 
-                    type="text" 
-                    value={location} 
-                    onChange={e => setLocation(e.target.value)} 
-                    className="input" 
-                    placeholder="e.g. San Francisco, CA" 
-                  />
-                </div>
-
-                <div className="form-group">
-                  <label className="form-label">Job Description*</label>
-                  <textarea
-                    value={description} 
-                    onChange={e => setDescription(e.target.value)} 
-                    className="input" 
-                    placeholder="Describe the role, responsibilities, requirements, and what makes your company great"
-                    rows={4}
-                  />
-                </div>
-
-                <div className="button-row right-aligned">
-                  <button 
-                    className="button primary" 
-                    onClick={handlePostOrUpdate} 
-                    disabled={updateLoading}
-                  >
-                    {updateLoading ? 'Processing...' : (editingJobId ? 'Update Job' : 'Post Job')}
-                  </button>
-                  {editingJobId && (
-                    <button className="button secondary" onClick={handleCancelEdit}>
-                      Cancel
-                    </button>
-                  )}
-                </div>
+    <div ref={root} className="fl-workspace co-workspace">
+      <WorkspaceIdentity user={user}>
+        <dl className="fl-stats">
+          <div><dt>Job postings</dt><dd>{ready ? jobs.length : '—'}</dd></div>
+          <div><dt>Applications</dt><dd>{ready ? jobs.reduce((n, j) => n + Number(j.applicantCount), 0) : '—'}</dd></div>
+          <div><dt>Pending review</dt><dd>{ready ? jobs.reduce((n, j) => n + Number(j.pendingCount), 0) : '—'}</dd></div>
+        </dl>
+      </WorkspaceIdentity>
+      <div className="fl-main" data-enter>
+        <header className="co-header">
+          <h1>Hiring dashboard</h1>
+          {!composing && <button className="fl-button" onClick={() => openEditor(null)}>Post a job</button>}
+        </header>
+        {error && <p role="alert" className="alert alert-error">{error}</p>}
+        {notice && <p role="status" className="alert alert-success">{notice}</p>}
+        {composing ? (
+          <section className="fl-panel co-composer">
+            <h2>{editingId === null ? 'New job posting' : 'Edit job posting'}</h2>
+            <form onSubmit={saveJob}><fieldset disabled={busy}>
+              <div className="fl-fields">
+                <div><label htmlFor="job-title">Job title</label><input id="job-title" autoFocus {...field('title')} /></div>
+                <div><label htmlFor="job-location">Job location</label><input id="job-location" {...field('location')} /></div>
               </div>
-            </div>
-          </div>
-
-          <div className="card">
-            <div className="card-header">
-              <h2 className="card-title">Your Job Postings</h2>
-              <span className="job-count">{jobs.length} {jobs.length === 1 ? 'Job' : 'Jobs'}</span>
-            </div>
-            <div className="card-content">
-              {jobs.length === 0 ? (
-                <div className="empty-state">
-                  <p className="muted">No jobs posted yet. Create your first job posting above!</p>
-                </div>
-              ) : (
-                <div className="job-list">
-                  {jobs.map(job => (
-                    <div key={job.id} className="job-card-item">
-                      <div className="job-content">
-                        <h3 className="job-title">{job.title}</h3>
-                        <p className="job-location">📍 {job.location}</p>
-                        <p className="job-description">{job.description}</p>
-                      </div>
-
-                      <div className="job-actions">
-                        <div className="action-buttons">
-                          {confirmDeleteId === job.id ? (
-                            <div className="delete-confirm-box">
-                              <p>Are you sure you want to delete this job?</p>
-                              <div className="button-row">
-                                <button 
-                                  className="button danger" 
-                                  onClick={() => handleDeleteJob(job.id)} 
-                                  disabled={deleteLoadingId === job.id}
-                                >
-                                  {deleteLoadingId === job.id ? 'Deleting...' : 'Yes, Delete'}
-                                </button>
-                                <button 
-                                  className="button secondary" 
-                                  onClick={() => setConfirmDeleteId(null)}
-                                  disabled={deleteLoadingId === job.id}
-                                >
-                                  Cancel
-                                </button>
-                              </div>
-                            </div>
-                          ) : (
-                            <>
-                              <button 
-                                className="button secondary" 
-                                onClick={() => handleEditClick(job)}
-                              >
-                                Edit
-                              </button>
-                              <button 
-                                className="button danger" 
-                                onClick={() => setConfirmDeleteId(job.id)}
-                                disabled={deleteLoadingId === job.id}
-                              >
-                                Delete
-                              </button>
-                            </>
-                          )}
-                        </div>
-                        <button 
-                          className="button primary view-applicants-btn"
-                          onClick={() => toggleApplicants(job.id)}
-                        >
-                          {expandedJobId === job.id ? 'Hide Applications' : 'View Applications'}
-                        </button>
-                      </div>
-
-                      {expandedJobId === job.id && jobsApplicants[job.id] && (
-                        <div className="applicants-container">
-                          <h4>Applicants ({jobsApplicants[job.id].length})</h4>
-                          {jobsApplicants[job.id].length === 0 ? (
-                            <p className="muted">No applicants yet for this position.</p>
-                          ) : (
-                            <div className="applicants-list">
-                              {jobsApplicants[job.id].map(app => (
-                                <div key={app.applicationId} className="applicant-card">
-                                  <div className="applicant-info">
-                                    <div className="applicant-header">
-                                      <strong>{app.name || 'Unknown'}</strong>
-                                      <span className="applicant-email">{app.user_email}</span>
-                                    </div>
-                                    <div className="applicant-status">
-                                      Status: <span className={`status-badge status-${app.status}`}>{app.status}</span>
-                                    </div>
-                                  </div>
-                                  {['pending', 'reviewing'].includes(app.status) && (
-                                    <div className="applicant-actions">
-                                      {confirmRespond.applicationId === app.applicationId ? (
-                                        <div className="confirm-boxfree">
-                                          <span>Confirm your decision?</span>
-                                          <div className="action-buttons">
-                                            <button className="button primary" onClick={confirmRespondYes}>
-                                              Yes
-                                            </button>
-                                            <button className="button secondary" onClick={confirmRespondNo}>
-                                              No
-                                            </button>
-                                          </div>
-                                        </div>
-                                      ) : (
-                                        <div className="action-buttons">
-                                          <button 
-                                            className="button primary accept-btn" 
-                                            onClick={() => handleRespond(app.applicationId, 'accept')}
-                                          >
-                                            Accept
-                                          </button>
-                                          <button 
-                                            className="button danger reject-btn" 
-                                            onClick={() => handleRespond(app.applicationId, 'reject')}
-                                          >
-                                            Reject
-                                          </button>
-                                        </div>
-                                      )}
-                                    </div>
-                                  )}
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      )}
+              <label htmlFor="job-description">Job description</label>
+              <textarea id="job-description" rows={5} {...field('description')} />
+              <details><summary>Job posting tips</summary><p>Describe the responsibilities, required skills, experience, and salary range when available.</p></details>
+              <div className="fl-controls">
+                <button className="fl-button" type="submit">{busy ? 'Saving…' : editingId === null ? 'Publish job' : 'Save changes'}</button>
+                <button className="fl-button quiet" type="button" onClick={() => { setComposing(false); setError(''); }}>Cancel</button>
+              </div>
+            </fieldset></form>
+          </section>
+        ) : (
+          <section aria-labelledby="postings-title">
+            <div className="fl-toolbar"><h2 id="postings-title">Your job postings</h2>{ready && <span>{jobs.length} {jobs.length === 1 ? 'job' : 'jobs'}</span>}</div>
+            {jobsState === 'error' ? <p className="fl-empty" role="alert">Could not load postings. <button className="fl-link" onClick={refresh}>Retry</button></p>
+              : !ready ? <p className="fl-empty" role="status">Loading job postings…</p>
+              : !jobs.length ? <p className="fl-empty">Your published jobs and their applications will appear here.</p>
+              : <div className="fl-feed">{jobs.map(job => (
+                <article className="fl-job" key={job.id}>
+                  <span className="fl-label">Job title</span><h3>{job.title}</h3>
+                  <dl className="fl-job-meta"><div><dt>Company name</dt><dd>{job.companyName || user.companyName}</dd></div><div><dt>Job location</dt><dd>{job.location}</dd></div></dl>
+                  <p className="fl-description">{job.description}</p>
+                  <div className="fl-job-footer co-job-actions">
+                    <button className="fl-button quiet" aria-expanded={expanded === job.id} aria-controls={expanded === job.id ? `applicants-${job.id}` : undefined}
+                      onClick={() => setExpanded(expanded === job.id ? null : job.id)}>{expanded === job.id ? 'Hide applications' : 'View applications'} ({job.applicantCount})</button>
+                    <div className="fl-controls">
+                      <button className="fl-link" onClick={() => openEditor(job)}>Edit</button>
+                      <button className="fl-link danger" onClick={() => ask('delete', job)}>Delete</button>
                     </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-
-        <div className="sidebar">
-          <div className="card">
-            <div className="card-header">
-              <h3 className="card-title">Quick Stats</h3>
-            </div>
-            <div className="card-content">
-              <div className="stat-item">
-                <span className="stat-number">{jobs.length}</span>
-                <span className="stat-label">Active Jobs</span>
-              </div>
-              <div className="stat-item">
-                <span className="stat-number">
-                  {Object.values(jobsApplicants).reduce((total, applicants) => total + applicants.length, 0)}
-                </span>
-                <span className="stat-label">Total Applicants</span>
-              </div>
-              <div className="stat-item">
-                <span className="stat-number">
-                  {Object.values(jobsApplicants).reduce((total, applicants) => 
-                    total + applicants.filter(app => app.status === 'pending').length, 0
-                  )}
-                </span>
-                <span className="stat-label">Pending Review</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="card">
-            <div className="card-header">
-              <h3 className="card-title">Tips</h3>
-            </div>
-            <div className="card-content">
-              <ul className="tips-list">
-                <li>Write clear, detailed job descriptions</li>
-                <li>Specify required skills and experience</li>
-                <li>Include salary range when possible</li>
-                <li>Respond to applicants promptly</li>
-              </ul>
-            </div>
-          </div>
-        </div>
+                  </div>
+                  {expanded === job.id && <Applicants job={job} revision={revision} onDecision={ask} />}
+                </article>
+              ))}</div>}
+          </section>
+        )}
       </div>
+      <dialog ref={dialog} className="withdraw-dialog co-dialog" data-lenis-prevent aria-labelledby="decision-heading" onCancel={e => { if (busy) e.preventDefault(); }}>
+        <h2 id="decision-heading">{decision?.action === 'delete' ? 'Delete job posting?' : decision?.action === 'accept' ? 'Accept application?' : 'Reject application?'}</h2>
+        <p>{decision?.applicant && <>{decision.applicant.name || decision.applicant.user_email} · </>}<strong>{decision?.job.title}</strong></p>
+        <div className="fl-controls">
+          <button className="fl-button quiet" autoFocus disabled={busy} onClick={() => dialog.current.close()}>Cancel</button>
+          <button className={decision?.action === 'accept' ? 'fl-button' : 'fl-button co-danger'} disabled={busy} onClick={confirm}>{busy ? 'Saving…' : 'Confirm'}</button>
+        </div>
+      </dialog>
     </div>
   );
 }

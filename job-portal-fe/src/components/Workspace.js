@@ -6,7 +6,7 @@ import '@fontsource-variable/inter/index.css';
 import SpotlightCard from './reactbits/SpotlightCard.jsx';
 import '../design/freelancer.css';
 
-export function useFreelancerMotion(enabled = true) {
+export function useWorkspaceMotion(enabled = true) {
   const root = useRef(null);
   useLayoutEffect(() => {
     if (!enabled || !root.current) return;
@@ -24,17 +24,19 @@ export function useFreelancerMotion(enabled = true) {
   return root;
 }
 
-export function FreelancerIdentity({ user, children }) {
-  const name = user.name || 'Freelancer';
+export function WorkspaceIdentity({ user, children }) {
+  const company = user.role === 'company';
+  const role = company ? 'Company' : 'Freelancer';
+  const name = (company && (user.companyName || user.companies?.[0]?.companyName)) || user.name || role;
   const initials = name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('');
   return (
-    <aside className="fl-identity" aria-label="Freelancer profile summary" data-enter>
+    <aside className="fl-identity" aria-label={role + " profile summary"} data-enter>
       <SpotlightCard theme="light" spotlightColor="#4b9cc6" intensity={0.22} className="fl-id-card">
         <div className="fl-cover" aria-hidden="true" />
         <div className="fl-id-body">
           <div className="fl-avatar" aria-hidden="true">{initials}</div>
           <h2>{name}</h2>
-          <p>Freelancer</p>
+          <p>{company ? (user.location || user.companies?.[0]?.location || 'Company account') : role}</p>
           {children}
         </div>
       </SpotlightCard>
