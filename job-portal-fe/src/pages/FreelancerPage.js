@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { isCancel } from 'axios';
 import api from '../utils/axiosInstance.js';
 import { useSelector } from 'react-redux';
-import { FreelancerIdentity, useFreelancerMotion } from '../components/FreelancerWorkspace.js';
+import { WorkspaceIdentity, useWorkspaceMotion } from '../components/Workspace.js';
 
 const statusLabels = {
 	pending: 'Pending',
@@ -49,7 +49,7 @@ export default function FreelancerPage() {
 	const [statusFilter, setStatusFilter] = useState('All statuses');
 	const [jobsState, setJobsState] = useState('loading');
 	const [jobsRetry, setJobsRetry] = useState(0);
-	const root = useFreelancerMotion();
+	const root = useWorkspaceMotion();
 	const applied = view === 'applied';
 	const withdrawDialog = useRef(null);
 	const [selectedJob, setSelectedJob] = useState(null);
@@ -180,12 +180,12 @@ export default function FreelancerPage() {
 
 	return (
 		<div ref={root} className="fl-workspace freelancer-dashboard">
-			<FreelancerIdentity user={user}>
+			<WorkspaceIdentity user={user}>
 				<dl className="fl-stats">
 					<div><dt>Skills on profile</dt><dd>{user.skillsList?.length || 0}</dd></div>
 					<div><dt>Applications</dt><dd>{applicationsState === 'ready' ? applications.length : '—'}</dd></div>
 				</dl>
-			</FreelancerIdentity>
+			</WorkspaceIdentity>
 			<section className="fl-main" aria-labelledby="jobs-heading" data-enter>
 				<header className="fl-header">
 					<h1 id="jobs-heading">Freelance jobs</h1>

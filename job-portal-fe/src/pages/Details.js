@@ -9,7 +9,7 @@ import api from '../utils/axiosInstance.js';
 import { MAX_EXPERIENCE_YEARS } from '../components/ExperienceInput.js';
 
 import FreelancerSkillFields from '../components/FreelancerSkillFields.js';
-import { useFreelancerMotion } from '../components/FreelancerWorkspace.js';
+import { useWorkspaceMotion } from '../components/Workspace.js';
 
 function Details() {
   const user = useSelector((state) => state.user);
@@ -29,7 +29,7 @@ function Details() {
   const [editingIndex, setEditingIndex] = useState(null);
   const [entrySaved, setEntrySaved] = useState(false);
   const isFreelancer = role === "freelancer";
-  const root = useFreelancerMotion(isFreelancer);
+  const root = useWorkspaceMotion(isFreelancer);
   const dispatch = useDispatch();
   const navigate = useNavigate();
 

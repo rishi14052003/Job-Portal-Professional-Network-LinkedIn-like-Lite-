@@ -51,7 +51,9 @@ export const getAllJobs = async (req, res, next) => {
 
 export async function getCompanyJobs(req, res) {
     const [jobs] = await db.execute(
-        `SELECT j.id, j.title, j.description, j.location, j.company_id, d.company_name AS companyName
+        `SELECT j.id, j.title, j.description, j.location, j.company_id, d.company_name AS companyName,
+          (SELECT COUNT(*) FROM job_applications a WHERE a.job_id = j.id) AS applicantCount,
+          (SELECT COUNT(*) FROM job_applications a WHERE a.job_id = j.id AND a.status = 'pending') AS pendingCount
          FROM jobs j LEFT JOIN user_details d ON d.user_id = j.company_id
          WHERE j.company_id = ? ORDER BY j.id DESC`, [req.user.id]
     )

@@ -4,7 +4,7 @@ import { updateDetails } from '../redux/userSlice.js';
 import api from '../utils/axiosInstance.js';
 import FreelancerSkillFields from '../components/FreelancerSkillFields.js';
 import { MAX_EXPERIENCE_YEARS } from '../components/ExperienceInput.js';
-import { FreelancerIdentity, useFreelancerMotion } from '../components/FreelancerWorkspace.js';
+import { WorkspaceIdentity, useWorkspaceMotion } from '../components/Workspace.js';
 
 export default function Freelancer() {
   const user = useSelector(state => state.user);
@@ -20,7 +20,7 @@ export default function Freelancer() {
   const [success, setSuccess] = useState('');
   const addButton = useRef(null);
   const trigger = useRef(null);
-  const root = useFreelancerMotion(profileState === 'ready');
+  const root = useWorkspaceMotion(profileState === 'ready');
   const skills = user.skillsList || [];
 
   useEffect(() => {
@@ -107,9 +107,9 @@ export default function Freelancer() {
 
   return (
     <div className="fl-workspace" ref={root}>
-      <FreelancerIdentity user={user}>
+      <WorkspaceIdentity user={user}>
         <dl className="fl-stats"><div><dt>Skills on profile</dt><dd>{skills.length}</dd></div></dl>
-      </FreelancerIdentity>
+      </WorkspaceIdentity>
       <div className="fl-main fl-profile" data-enter>
         <header className="fl-header"><h1>Freelancer profile</h1></header>
         {profileState === 'loading' ? <p className="fl-empty" role="status">Loading profile…</p>
