@@ -30,3 +30,13 @@
 @media (prefers-reduced-motion: no-preference) {
   .co-applicants, .co-composer, .co-dialog[open] { animation: fl-appear .2s ease-out; }
 }
+
+.co-edit-list { min-width: 0; border: 0; display: grid; gap: 15px; margin-top: 16px; }
+.co-edit-list > .fl-link { justify-self: start; }
+.co-entry { min-width: 0; padding: 14px; border: 1px solid #cbdbe6; border-radius: 12px; background: #f5f9fb; }
+.co-entry legend { font-size: .88rem; font-weight: 650; padding: 0 5px; color: #20465b; }
+.co-companies > .fl-button { margin-top: 14px; }
+.co-entry-hint { font-size: .88rem; color: #506477; margin: 0 0 14px; }
+@media (prefers-reduced-motion: no-preference) {
+  .co-edit-list .co-entry { animation: fl-appear .2s ease-out; }
+}

@@ -2,12 +2,13 @@ import React, { useState, useEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { loginSuccess } from "../redux/userSlice.js";
 import { useNavigate } from "react-router-dom";
-import { Building, Pencil, User } from "lucide-react";
+import { Building, User } from "lucide-react";
 import "../design/style.css";
 
 import api from '../utils/axiosInstance.js';
 import { MAX_EXPERIENCE_YEARS } from '../components/ExperienceInput.js';
 
+import CompanyFields from '../components/CompanyFields.js';
 import FreelancerSkillFields from '../components/FreelancerSkillFields.js';
 import { useWorkspaceMotion } from '../components/Workspace.js';
 
@@ -29,7 +30,8 @@ function Details() {
   const [editingIndex, setEditingIndex] = useState(null);
   const [entrySaved, setEntrySaved] = useState(false);
   const isFreelancer = role === "freelancer";
-  const root = useWorkspaceMotion(isFreelancer);
+  const hasRole = isFreelancer || role === "company";
+  const root = useWorkspaceMotion(hasRole);
   const dispatch = useDispatch();
   const navigate = useNavigate();
 
@@ -194,10 +196,10 @@ function Details() {
   };
 
   return (
-    <div ref={root} className={isFreelancer ? "page-layout fl-onboarding" : "page-layout"}>
+    <div ref={root} className={hasRole ? "page-layout fl-onboarding" : "page-layout"}>
       <div className="page-header" data-enter>
-        <h1 className="page-title">{isFreelancer ? "Complete your freelancer profile" : "Complete Your Profile"}</h1>
-        {!isFreelancer && <p className="page-subtitle">Tell us about yourself to get started with Workaholic</p>}
+        <h1 className="page-title">{hasRole ? `Complete your ${role} profile` : "Complete Your Profile"}</h1>
+        {!hasRole && <p className="page-subtitle">Tell us about yourself to get started with Workaholic</p>}
       </div>
 
       <div className="form-container" data-enter>
@@ -285,30 +287,9 @@ function Details() {
 
           {role === "company" && (
             <div className="form-section" onChange={() => setEntrySaved(false)}>
-              <h2 className="section-title">Company Information</h2>
-              
-              <div className="form-group">
-                <label htmlFor="details-company-name" className="form-label">Company Name</label>
-                <input
-                  type="text"
-                  id="details-company-name"
-                  placeholder="Enter company name"
-                  value={companyName}
-                  onChange={(e) => setCompanyName(e.target.value)}
-                  className="input"
-                />
-              </div>
-              <div className="form-group">
-                <label htmlFor="details-company-location" className="form-label">Location</label>
-                <input
-                  type="text"
-                  id="details-company-location"
-                  placeholder="Enter location"
-                  value={location}
-                  onChange={(e) => setLocation(e.target.value)}
-                  className="input"
-                />
-              </div>
+              <h2 className="section-title">Company experience</h2>
+              <p className="co-entry-hint">Enter your primary company first. It will appear on your job postings.</p>
+              <CompanyFields name={companyName} location={location} onNameChange={setCompanyName} onLocationChange={setLocation} />
               <div className="button-row">
                 <button
                   type="button"
@@ -320,21 +301,16 @@ function Details() {
                 {editingIndex !== null && <button type="button" className="button secondary" onClick={cancelEdit}>Cancel</button>}
               </div>
 
-              <ul className="output company-list">
+              <ol className="fl-skills">
                 {companyList.map((item, index) => (
-                  <li key={index} className="entry-item">
-                    <div className="entry-text">
-                      <strong>Company Name:</strong> {item.companyName}
+                  <li key={index} className="fl-skill-row">
+                    <div>{index === 0 && <span className="fl-label">Primary company</span>}
+                      <h3>{item.companyName}</h3><p>{item.location}</p>
                     </div>
-                    <div className="entry-text">
-                      <strong>Location:</strong> {item.location}
-                    </div>
-                    <button type="button" className="details-edit" aria-label={`Edit company ${item.companyName}`} onClick={() => editEntry(index)} disabled={editingIndex !== null}>
-                      <Pencil size={14} aria-hidden="true" /> Edit
-                    </button>
+                    <button type="button" className="fl-link" aria-label={`Edit company ${item.companyName}`} onClick={() => editEntry(index)} disabled={editingIndex !== null}>Edit</button>
                   </li>
                 ))}
-              </ul>
+              </ol>
             </div>
           )}
 

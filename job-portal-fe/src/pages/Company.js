@@ -1,235 +1,147 @@
-import React, { useState, useEffect } from 'react'
-import { useSelector, useDispatch } from 'react-redux'
-import { useNavigate } from 'react-router-dom'
-import { logout, updateDetails } from '../redux/userSlice.js'
-import { Building, MapPin, Edit2, Save, X, Briefcase, Users, LogOut } from 'lucide-react'
-import axiosInstance from '../utils/axiosInstance.js'
-import '../design/style.css'
+import React, { useState, useEffect, useRef } from 'react';
+import { useSelector, useDispatch } from 'react-redux';
+import { updateDetails } from '../redux/userSlice.js';
+import api from '../utils/axiosInstance.js';
+import CompanyFields from '../components/CompanyFields.js';
+import { WorkspaceIdentity, useWorkspaceMotion } from '../components/Workspace.js';
+import '../design/company.css';
+
+const blankCompany = { companyName: '', location: '' };
 
 export default function Company() {
-  const user = useSelector((state) => state.user)
-  const dispatch = useDispatch()
-  const navigate = useNavigate()
-
-  const companies = user.companies?.length ? user.companies : [
-    { companyName: user.companyName || '', location: user.location || '' }
-  ]
-  const [draftCompanies, setDraftCompanies] = useState(null)
-  const editing = draftCompanies !== null
-  const [saving, setSaving] = useState(false)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-  const [success, setSuccess] = useState('')
+  const user = useSelector(state => state.user);
+  const dispatch = useDispatch();
+  const companies = user.companies?.length ? user.companies :
+    user.companyName || user.location ? [{ companyName: user.companyName || '', location: user.location || '' }] : [];
+  const [draft, setDraft] = useState(null);
+  const [focusIndex, setFocusIndex] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [profileState, setProfileState] = useState('loading');
+  const [retry, setRetry] = useState(0);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+  const editButton = useRef(null);
+  const root = useWorkspaceMotion(profileState === 'ready');
 
   useEffect(() => {
-    const controller = new AbortController()
-    setLoading(true)
-    axiosInstance.get('/users/profile', { signal: controller.signal })
-      .then(({ data }) => {
-        const details = data.userDetails
-        dispatch(updateDetails(details))
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setError('Failed to load your profile.')
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false)
-      })
-    return () => controller.abort()
-  }, [user.user_email, dispatch])
+    const controller = new AbortController();
+    setProfileState('loading');
+    api.get('/users/profile', { signal: controller.signal })
+      .then(({ data }) => { dispatch(updateDetails(data.userDetails)); setProfileState('ready'); })
+      .catch(() => { if (!controller.signal.aborted) setProfileState('error'); });
+    return () => controller.abort();
+  }, [user.user_email, dispatch, retry]);
 
-  const handleEdit = () => {
-    setDraftCompanies(companies)
-    setError('')
-    setSuccess('')
+  function edit(index = 0) {
+    setFocusIndex(index);
+    setDraft(companies.length ? companies : [blankCompany]);
+    setError('');
+    setSuccess('');
   }
 
-  const handleCancel = () => {
-    setDraftCompanies(null)
-    setError('')
-    setSuccess('')
+  function change(index, key, value) {
+    setDraft(previous => previous.map((row, i) => i === index ? { ...row, [key]: value } : row));
   }
 
-  const changeCompany = (index, field, value) => {
-    setDraftCompanies(entries => entries.map((entry, i) =>
-      i === index ? { ...entry, [field]: value } : entry
-    ))
+  function addCompany() {
+    const entries = draft ?? companies;
+    setFocusIndex(entries.length);
+    setDraft([...entries, blankCompany]);
+    setError('');
+    setSuccess('');
   }
 
-  const handleSave = async () => {
-    if (saving) return
-    const updatedCompanies = draftCompanies.map(entry => ({
-      companyName: entry.companyName.trim(),
-      location: entry.location.trim()
-    }))
-    if (updatedCompanies.some(entry => !entry.companyName || !entry.location)) {
-      setError('Enter a company name and location for each entry.')
-      return
+  function finish() {
+    setDraft(null);
+    setError('');
+    requestAnimationFrame(() => editButton.current?.focus());
+  }
+
+  async function save(event) {
+    event.preventDefault();
+    if (saving) return;
+    const entries = draft.map(({ companyName, location }) => ({ companyName: companyName.trim(), location: location.trim() }));
+    const invalidIndex = entries.findIndex(row => !row.companyName || !row.location);
+    if (invalidIndex !== -1) {
+      setError(`Enter a company name and location for entry ${invalidIndex + 1}.`);
+      return;
     }
-
-    setSaving(true)
-    setError('')
+    setSaving(true);
+    setError('');
     try {
-      const res = await axiosInstance.put(
-        '/users/update',
-        {
-          name: user.name,
-          age: user.age,
-          role: user.role,
-          companies: updatedCompanies,
-          companyName: updatedCompanies[0].companyName,
-          location: updatedCompanies[0].location,
-        }
-      )
-
-      if (res.data.success) {
-        dispatch(updateDetails(res.data.userDetails))
-
-        setSuccess('Data Saved Successfully !')
-        setDraftCompanies(null)
-      } else {
-        setError(res.data.message || 'Failed to update company details')
-      }
+      const { data } = await api.put('/users/update', {
+        name: user.name, age: user.age, role: user.role,
+        companies: entries, companyName: entries[0].companyName, location: entries[0].location
+      });
+      if (!data.success) throw new Error(data.message);
+      dispatch(updateDetails(data.userDetails));
+      finish();
+      setSuccess('Data Saved Successfully !');
     } catch (err) {
-      console.error('Error updating company details:', err)
-      setError('Failed to update company details')
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  const handleLogout = () => {
-    localStorage.removeItem('token')
-    localStorage.removeItem('user')
-    dispatch(logout())
-    navigate('/signin')
-  }
-
-  if (loading) {
-    return (
-      <div className="profile-loading">
-        <div className="loading-spinner"></div>
-        <p>Loading company profile...</p>
-      </div>
-    )
+      setError(err.response?.data?.message || err.message || 'Could not save company details.');
+    } finally { setSaving(false); }
   }
 
   return (
-    <div className="profile-container">
-      <div className="profile-header">
-        <div className="profile-avatar">
-          <Building size={48} />
-        </div>
-        <div className="profile-info">
-          <h1 className="profile-name">{user.name || 'Company User'}</h1>
-          <p className="profile-role">Company Account</p>
-          <div className="profile-stats">
-            <div className="stat-item">
-              <Briefcase size={20} />
-              <span>Active Jobs</span>
-            </div>
-            <div className="stat-item">
-              <Users size={20} />
-              <span>Network</span>
-            </div>
-          </div>
-        </div>
-        <div className="profile-actions">
-          {!editing ? (
-            <button className="btn-edit" onClick={handleEdit}>
-              <Edit2 size={16} />
-              Edit Profile
-            </button>
-          ) : (
-            <div className="edit-actions">
-              <button className="btn-save" onClick={handleSave} disabled={saving}>
-                <Save size={16} />
-                Save
-              </button>
-              <button className="btn-cancel" onClick={handleCancel} disabled={saving}>
-                <X size={16} />
-                Cancel
-              </button>
-            </div>
-          )}
-        </div>
+    <div ref={root} className="fl-workspace co-workspace">
+      <WorkspaceIdentity user={user}>
+        <dl className="fl-stats"><div><dt>Company experience</dt><dd>{companies.length}</dd></div></dl>
+      </WorkspaceIdentity>
+      <div className="fl-main fl-profile" data-enter>
+        <header className="co-header"><h1>Company profile</h1></header>
+        {profileState === 'loading' ? <p className="fl-empty" role="status">Loading company profile…</p>
+          : profileState === 'error' ? <p className="fl-empty" role="alert">Could not load your profile. <button className="fl-link" onClick={() => setRetry(n => n + 1)}>Retry</button></p>
+          : <>
+            <section className="fl-panel co-companies" aria-labelledby="companies-title">
+              <div className="fl-panel-heading">
+                <h2 id="companies-title">Company experience</h2>
+                {!draft && <button ref={editButton} className="fl-button quiet" onClick={() => edit()}>Edit profile</button>}
+              </div>
+              <p className="fl-muted">Your first company appears on your job postings.</p>
+              {error && <p className="alert alert-error" role="alert">{error}</p>}
+              {success && <p className="alert alert-success" role="status">{success}</p>}
+              {draft ? (
+                <form onSubmit={save}>
+                  <fieldset className="co-edit-list" disabled={saving}>
+                    {draft.map((row, index) => (
+                      <fieldset key={index} className="co-entry">
+                        <legend>{index === 0 ? 'Primary company' : `Company ${index + 1}`}</legend>
+                        <CompanyFields name={row.companyName} location={row.location} focusName={index === focusIndex}
+                          onNameChange={value => change(index, 'companyName', value)} onLocationChange={value => change(index, 'location', value)} />
+                      </fieldset>
+                    ))}
+                    <button type="button" className="fl-link" onClick={addCompany}>Add company</button>
+                    <div className="fl-controls">
+                      <button className="fl-button">{saving ? 'Saving…' : 'Save changes'}</button>
+                      <button className="fl-button quiet" type="button" onClick={finish}>Cancel</button>
+                    </div>
+                  </fieldset>
+                </form>
+              ) : (
+                <>
+                  <ol className="fl-skills">
+                    {companies.map((row, index) => (
+                      <li key={index} className="fl-skill-row">
+                        <div>{index === 0 && <span className="fl-label">Primary company</span>}
+                          <h3>{row.companyName || 'Name not specified'}</h3><p>{row.location || 'Location not specified'}</p>
+                        </div>
+                        <button className="fl-link" aria-label={`Edit ${row.companyName}`} onClick={() => edit(index)}>Edit</button>
+                      </li>
+                    ))}
+                  </ol>
+                  <button className="fl-button quiet" onClick={addCompany}>Add company</button>
+                </>
+              )}
+            </section>
+            <section className="fl-panel" aria-labelledby="contact-title">
+              <h2 id="contact-title">Account details</h2>
+              <dl className="fl-job-meta">
+                <div><dt>Name</dt><dd>{user.name}</dd></div><div><dt>Email</dt><dd>{user.user_email}</dd></div>
+                <div><dt>Age</dt><dd>{user.age ?? 'Not specified'}</dd></div>
+              </dl>
+            </section>
+          </>}
       </div>
-
-      <div className="profile-content">
-        <div className="profile-card">
-          <div className="card-header">
-            <h2>Company Information</h2>
-          </div>
-          <div className="card-body">
-            {error && <div className="alert alert-error">{error}</div>}
-            {success && <div className="alert alert-success">{success}</div>}
-
-            {(draftCompanies ?? companies).map((entry, index) => (
-              <div key={index} className="info-grid" role="group" aria-label={`Company ${index + 1}`}>
-                <div className="info-item">
-                  <label className="info-label" htmlFor={`company-name-${index}`}>
-                    <Building size={18} />
-                    Company Name
-                  </label>
-                  {editing ? (
-                    <input
-                      id={`company-name-${index}`}
-                      value={entry.companyName}
-                      onChange={e => changeCompany(index, 'companyName', e.target.value)}
-                      className="info-input"
-                      placeholder="Enter company name"
-                      disabled={saving}
-                    />
-                  ) : <p className="info-value">{entry.companyName || 'Not specified'}</p>}
-                </div>
-                <div className="info-item">
-                  <label className="info-label" htmlFor={`company-location-${index}`}>
-                    <MapPin size={18} />
-                    Location
-                  </label>
-                  {editing ? (
-                    <input
-                      id={`company-location-${index}`}
-                      value={entry.location}
-                      onChange={e => changeCompany(index, 'location', e.target.value)}
-                      className="info-input"
-                      placeholder="Enter location"
-                      disabled={saving}
-                    />
-                  ) : <p className="info-value">{entry.location || 'Not specified'}</p>}
-                </div>
-              </div>
-            ))}
-            {editing && (
-              <button
-                type="button"
-                className="btn-edit"
-                disabled={saving}
-                onClick={() => setDraftCompanies(entries => [...entries, { companyName: '', location: '' }])}
-              >
-                Add Company
-              </button>
-            )}
-
-            <div className="info-grid">
-              <div className="info-item">
-                <label className="info-label">Email</label>
-                <p className="info-value">{user.user_email}</p>
-              </div>
-
-              <div className="info-item">
-                <label className="info-label">Age</label>
-                <p className="info-value">{user.age || 'Not specified'}</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <button className="logout-btn" onClick={handleLogout}>
-        <LogOut size={16} />
-        Sign Out
-      </button>
     </div>
-  )
-} 
+  );
+}
