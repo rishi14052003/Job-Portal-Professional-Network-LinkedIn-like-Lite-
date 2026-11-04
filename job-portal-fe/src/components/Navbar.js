@@ -1,12 +1,14 @@
 import React from 'react';
-import { Search, Briefcase, Users, MessageSquare, Bell, Home, User } from 'lucide-react';
+import { Search, Users, MessageSquare, Bell, Home, User } from 'lucide-react';
 import { useSelector } from 'react-redux';
-import { NavLink, useNavigate } from 'react-router-dom';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import '../design/style.css';
+import JobsDropdown from './JobsDropdown.js';
 
 export default function Navbar() {
   const user = useSelector((state) => state.user);
   const navigate = useNavigate();
+  const location = useLocation();
 
   const handleNavigation = (path) => {
     navigate(path);
@@ -49,13 +51,10 @@ export default function Navbar() {
             <span>Home</span>
           </NavLink>
           <div className="nav-item">
-            <Briefcase size={20} />
+            <Users size={20} />
             <span>My Network</span>
           </div>
-          <div className="nav-item">
-            <Users size={20} />
-            <span>Jobs</span>
-          </div>
+          <JobsDropdown key={location.key} user={user} />
           <div className="nav-item">
             <MessageSquare size={20} />
             <span>Messaging</span>

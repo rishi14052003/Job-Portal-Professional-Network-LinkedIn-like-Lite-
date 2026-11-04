@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { isCancel } from 'axios';
 import api from '../utils/axiosInstance.js';
 import { useSelector } from 'react-redux';
+import { useSelectedJob } from '../components/useSelectedJob.js';
 import { WorkspaceIdentity, useWorkspaceMotion } from '../components/Workspace.js';
 
 const statusLabels = {
@@ -32,9 +33,10 @@ function JobSummary({ job }) {
 	);
 }
 
-export default function FreelancerPage() {
+export default function FreelancerPage({ selectedJobId }) {
 	const user = useSelector(state => state.user);
 	const [jobs, setJobs] = useState([]);
+	const [requestedPage, setRequestedPage] = useState(selectedJobId ? null : 1);
 	const [pagination, setPagination] = useState({
 		currentPage: 1,
 		totalPages: 1,
@@ -50,6 +52,7 @@ export default function FreelancerPage() {
 	const [jobsState, setJobsState] = useState('loading');
 	const [jobsRetry, setJobsRetry] = useState(0);
 	const root = useWorkspaceMotion();
+	const jobRef = useSelectedJob();
 	const applied = view === 'applied';
 	const withdrawDialog = useRef(null);
 	const [selectedJob, setSelectedJob] = useState(null);
@@ -63,17 +66,18 @@ export default function FreelancerPage() {
 	useEffect(() => {
 		const controller = new AbortController();
 		setJobsState('loading');
-		api.get('/jobs', { params: { page: currentPage, limit }, signal: controller.signal })
+		const params = requestedPage === null ? { jobId: selectedJobId, limit } : { page: requestedPage, limit };
+		api.get('/jobs', { params, signal: controller.signal })
 			.then(({ data }) => {
 				setJobs(data.jobs);
 				setJobsState('ready');
-				setPagination(prev => ({ ...prev, totalPages: data.totalPages, totalJobs: data.totalJobs }));
+				setPagination(prev => ({ ...prev, currentPage: data.currentPage, totalPages: data.totalPages, totalJobs: data.totalJobs }));
 			})
 			.catch(err => {
 				if (!isCancel(err)) setJobsState('error');
 			});
 		return () => controller.abort();
-	}, [currentPage, limit, jobsRetry]);
+	}, [requestedPage, selectedJobId, limit, jobsRetry]);
 
 	useEffect(() => {
 		if (!email) return;
@@ -136,7 +140,7 @@ export default function FreelancerPage() {
 
 	const handlePageChange = newPage => {
 		if (newPage >= 1 && newPage <= pagination.totalPages) {
-			setPagination(prev => ({ ...prev, currentPage: newPage }));
+			setRequestedPage(newPage);
 		}
 	};
 
@@ -203,6 +207,8 @@ export default function FreelancerPage() {
 					) : jobsState === 'ready' && <span>{jobCount} {jobCount === 1 ? 'job' : 'jobs'}</span>}
 				</div>
 				{feedback}
+				{!applied && requestedPage === null && jobsState === 'ready' && !jobs.some(job => String(job.id) === selectedJobId) &&
+					<p className="fl-empty" role="status">This posting is no longer available.</p>}
 				{!applied && applicationsState === 'error' && applicationsError}
 				{listState === 'loading' ? <p className="fl-empty" role="status">Loading {applied ? 'applications' : 'opportunities'}…</p>
 					: listState === 'error' ? (applied ? applicationsError : (
@@ -215,7 +221,7 @@ export default function FreelancerPage() {
 								const id = applied ? job.job_id : job.id;
 								const application = applied ? job : applicationsByJob.get(id);
 								return (
-									<article className="fl-job" key={id}>
+									<article className="fl-job" key={id} tabIndex={-1} ref={!applied && String(id) === selectedJobId ? jobRef : null} aria-label={job.title}>
 										<JobSummary job={job} />
 										<div className="fl-job-footer">
 											{application ? applicationActions(application) : (
