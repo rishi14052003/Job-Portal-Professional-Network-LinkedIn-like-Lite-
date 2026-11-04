@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import Register from './pages/Register.js';
 import Signin from './pages/Signin.js';
@@ -13,6 +13,8 @@ import Navbar from './components/Navbar.js';
 import { loadUserFromStorage } from './redux/userSlice.js';
 
 function RouterApp() {
+  const location = useLocation();
+  const jobId = new URLSearchParams(location.search).get('job');
   const dispatch = useDispatch();
   const user = useSelector((state) => state.user);
   const [hydrated, setHydrated] = useState(false);
@@ -46,8 +48,8 @@ function RouterApp() {
           <Route path="/details" element={<ProtectedRoute><Details /></ProtectedRoute>} />
           <Route path="/company" element={<ProtectedRoute><Company /></ProtectedRoute>} />
           <Route path="/freelancer" element={<ProtectedRoute><Freelancer /></ProtectedRoute>} />
-          <Route path="/companypage" element={<ProtectedRoute><CompanyPage /></ProtectedRoute>} />
-          <Route path="/freelancerpage" element={<ProtectedRoute><FreelancerPage /></ProtectedRoute>} />
+          <Route path="/companypage" element={<ProtectedRoute><CompanyPage key={location.key} selectedJobId={jobId} /></ProtectedRoute>} />
+          <Route path="/freelancerpage" element={<ProtectedRoute><FreelancerPage key={location.key} selectedJobId={jobId} /></ProtectedRoute>} />
         </Routes>
       </main>
     </div>

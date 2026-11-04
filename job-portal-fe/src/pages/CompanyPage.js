@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
 import api from '../utils/axiosInstance.js';
+import { useSelectedJob } from '../components/useSelectedJob.js';
 import { WorkspaceIdentity, useWorkspaceMotion } from '../components/Workspace.js';
 import '../design/company.css';
 
@@ -42,7 +43,8 @@ function Applicants({ job, onDecision, revision }) {
   );
 }
 
-export default function CompanyPage() {
+export default function CompanyPage({ selectedJobId }) {
+  const jobRef = useSelectedJob();
   const user = useSelector(state => state.user);
   const root = useWorkspaceMotion();
   const [jobs, setJobs] = useState([]);
@@ -167,11 +169,13 @@ export default function CompanyPage() {
         ) : (
           <section aria-labelledby="postings-title">
             <div className="fl-toolbar"><h2 id="postings-title">Your job postings</h2>{ready && <span>{jobs.length} {jobs.length === 1 ? 'job' : 'jobs'}</span>}</div>
+            {selectedJobId && ready && !jobs.some(job => String(job.id) === selectedJobId) &&
+              <p className="fl-empty" role="status">This posting is no longer available.</p>}
             {jobsState === 'error' ? <p className="fl-empty" role="alert">Could not load postings. <button className="fl-link" onClick={refresh}>Retry</button></p>
               : !ready ? <p className="fl-empty" role="status">Loading job postings…</p>
               : !jobs.length ? <p className="fl-empty">Your published jobs and their applications will appear here.</p>
               : <div className="fl-feed">{jobs.map(job => (
-                <article className="fl-job" key={job.id}>
+                <article className="fl-job" key={job.id} tabIndex={-1} ref={String(job.id) === selectedJobId ? jobRef : null} aria-label={job.title}>
                   <span className="fl-label">Job title</span><h3>{job.title}</h3>
                   <dl className="fl-job-meta"><div><dt>Company name</dt><dd>{job.companyName || user.companyName}</dd></div><div><dt>Job location</dt><dd>{job.location}</dd></div></dl>
                   <p className="fl-description">{job.description}</p>

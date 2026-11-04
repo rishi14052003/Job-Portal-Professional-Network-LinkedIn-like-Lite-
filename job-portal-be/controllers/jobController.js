@@ -19,12 +19,23 @@ export const createJob = async (req, res, next) => {
 
 export const getAllJobs = async (req, res, next) => {
   try {
-    const page = Number(req.query.page) || 1;
+    let page = Number(req.query.page) || 1;
     const limit = Number(req.query.limit) || 10;
-    const offset = (page - 1) * limit;
+    if (req.query.jobId !== undefined) {
+      const id = Number(req.query.jobId);
+      if (!Number.isSafeInteger(id) || id < 1) {
+        return res.status(400).json({ message: 'Invalid job ID.' });
+      }
+      // The feed is sorted newest first. Resolve the page even if newer jobs were posted.
+      const [rows] = await db.execute('SELECT COUNT(*) AS newer FROM jobs WHERE id > ?', [id]);
+      page = Math.floor(rows[0].newer / limit) + 1;
+    }
     const [totalRows] = await db.execute('SELECT COUNT(id) AS count FROM jobs');
     const totalJobs = totalRows[0].count;
     const totalPages = Math.ceil(totalJobs / limit);
+
+    if (req.query.jobId !== undefined) page = Math.min(page, totalPages || 1);
+    const offset = (page - 1) * limit;
 
     const query = `
       SELECT jp.id, jp.title, jp.description, jp.location, jp.company_id, ud.company_name AS companyName
