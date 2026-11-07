@@ -4,6 +4,7 @@ import { useSelector } from 'react-redux';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import '../design/style.css';
 import JobsDropdown from './JobsDropdown.js';
+import '../design/interactions.css';
 
 export default function Navbar() {
   const user = useSelector((state) => state.user);
