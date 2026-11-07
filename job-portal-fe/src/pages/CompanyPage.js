@@ -43,11 +43,12 @@ function Applicants({ job, onDecision, revision }) {
   );
 }
 
-export default function CompanyPage({ selectedJobId }) {
+export default function CompanyPage({ selectedJobId, reviewPending }) {
   const jobRef = useSelectedJob();
   const user = useSelector(state => state.user);
   const root = useWorkspaceMotion();
   const [jobs, setJobs] = useState([]);
+  const [pendingOnly, setPendingOnly] = useState(reviewPending);
   const [jobsState, setJobsState] = useState('loading');
   const [revision, setRevision] = useState(0);
   const [composing, setComposing] = useState(false);
@@ -94,6 +95,7 @@ export default function CompanyPage({ selectedJobId }) {
       else await api.put(`/jobs/${editingId}`, values);
       setNotice(editingId === null ? 'Job posted successfully.' : 'Job updated successfully.');
       setComposing(false);
+      if (editingId === null) setPendingOnly(false);
       refresh();
     } catch (err) {
       setError(err.response?.data?.message || 'Could not save this job. Please try again.');
@@ -131,6 +133,7 @@ export default function CompanyPage({ selectedJobId }) {
   }
 
   const ready = jobsState === 'ready';
+  const visibleJobs = pendingOnly ? jobs.filter(job => job.pendingCount > 0) : jobs;
   const field = key => ({ value: draft[key], onChange: e => setDraft({ ...draft, [key]: e.target.value }), required: true });
 
   return (
@@ -168,13 +171,20 @@ export default function CompanyPage({ selectedJobId }) {
           </section>
         ) : (
           <section aria-labelledby="postings-title">
-            <div className="fl-toolbar"><h2 id="postings-title">Your job postings</h2>{ready && <span>{jobs.length} {jobs.length === 1 ? 'job' : 'jobs'}</span>}</div>
+            <div className="fl-toolbar">
+              <h2 id="postings-title">Your job postings</h2>
+              <div className="feed-options" role="group" aria-label="Filter postings">
+                <button type="button" aria-pressed={!pendingOnly} onClick={() => setPendingOnly(false)}>All postings</button>
+                <button type="button" aria-pressed={pendingOnly} onClick={() => setPendingOnly(true)}>Needs review</button>
+              </div>
+            </div>
             {selectedJobId && ready && !jobs.some(job => String(job.id) === selectedJobId) &&
               <p className="fl-empty" role="status">This posting is no longer available.</p>}
             {jobsState === 'error' ? <p className="fl-empty" role="alert">Could not load postings. <button className="fl-link" onClick={refresh}>Retry</button></p>
               : !ready ? <p className="fl-empty" role="status">Loading job postings…</p>
               : !jobs.length ? <p className="fl-empty">Your published jobs and their applications will appear here.</p>
-              : <div className="fl-feed">{jobs.map(job => (
+              : !visibleJobs.length ? <p className="fl-empty" role="status">No postings have applications pending review.</p>
+              : <div className="fl-feed">{visibleJobs.map(job => (
                 <article className="fl-job" key={job.id} tabIndex={-1} ref={String(job.id) === selectedJobId ? jobRef : null} aria-label={job.title}>
                   <span className="fl-label">Job title</span><h3>{job.title}</h3>
                   <dl className="fl-job-meta"><div><dt>Company name</dt><dd>{job.companyName || user.companyName}</dd></div><div><dt>Job location</dt><dd>{job.location}</dd></div></dl>

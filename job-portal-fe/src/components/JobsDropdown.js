@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Briefcase } from 'lucide-react';
+import { Briefcase, Building2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import api from '../utils/axiosInstance.js';
 import '../design/jobs-dropdown.css';
@@ -12,7 +12,8 @@ export default function JobsDropdown({ user }) {
   const container = useRef(null);
   const trigger = useRef(null);
   const company = user.role === 'company';
-  const dashboard = company ? '/companypage' : '/freelancerpage';
+  const label = company ? 'Hiring' : 'Jobs';
+  const Icon = company ? Building2 : Briefcase;
   const ready = user.detailsCompleted && !!user.role;
 
   useEffect(() => {
@@ -37,10 +38,10 @@ export default function JobsDropdown({ user }) {
   }, [open]);
 
   useEffect(() => {
-    if (!open || !ready) return;
+    if (!open || !ready || company) return;
     const controller = new AbortController();
-    api.get(company ? '/jobs/mine' : '/jobs', {
-      params: company ? undefined : { limit: 5 }, signal: controller.signal
+    api.get('/jobs', {
+      params: { limit: 5 }, signal: controller.signal
     }).then(({ data }) => {
       setJobs(data.jobs.slice(0, 5));
       setStatus('ready');
@@ -50,26 +51,31 @@ export default function JobsDropdown({ user }) {
 
   return (
     <div className="nav-jobs" ref={container}>
-      <button className="nav-item nav-jobs-trigger" type="button" aria-label="Jobs" aria-expanded={open}
+      <button className="nav-item nav-jobs-trigger" type="button" aria-label={label} aria-expanded={open}
         aria-controls={open ? 'navbar-jobs-panel' : undefined} ref={trigger}
         onClick={() => { setStatus('loading'); setOpen(!open); }}>
-        <Briefcase size={20} aria-hidden="true" /><span>Jobs</span>
+        <Icon size={20} aria-hidden="true" /><span>{label}</span>
       </button>
       {open && (
-        <section id="navbar-jobs-panel" aria-label="Jobs dropdown" className="nav-jobs-panel" data-lenis-prevent>
-          <h2>{company ? 'Your job postings' : 'Latest jobs'}</h2>
-          {!ready ? <Link className="nav-jobs-all" to="/details">Complete your profile to access jobs</Link> : <>
+        <section id="navbar-jobs-panel" aria-label={label + " dropdown"} className="nav-jobs-panel" data-lenis-prevent>
+          <h2>{company ? 'Hiring tools' : 'Latest jobs'}</h2>
+          {!ready ? <Link className="nav-jobs-all" to="/details">Complete your profile to continue</Link> : company ? (
+            <ul>
+              <li><Link to="/companypage"><strong>Manage postings</strong><small>View, edit, or publish a job</small></Link></li>
+              <li><Link to="/companypage" state={{ reviewPending: true }}><strong>Review applications</strong><small>Postings with applicants awaiting a decision</small></Link></li>
+            </ul>
+          ) : <>
             {status === 'loading' ? <p role="status">Loading jobs…</p> : status === 'error' ? (
               <p role="alert">Could not load jobs. <button type="button" onClick={() => { setStatus('loading'); setRetry(n => n + 1); }}>Retry</button></p>
             ) : jobs.length ? (
               <ul>{jobs.map(job => (
-                <li key={job.id}><Link to={dashboard + '?job=' + job.id}>
+                <li key={job.id}><Link to={'/freelancerpage?job=' + job.id}>
                   <strong>{job.title}</strong>
                   <small>{[job.companyName, job.location].filter(Boolean).join(' · ')}</small>
                 </Link></li>
               ))}</ul>
-            ) : <p>{company ? 'You haven’t posted a job yet.' : 'No jobs are available yet.'}</p>}
-            <Link className="nav-jobs-all" to={dashboard}>{company ? 'View all postings' : 'View all jobs'}</Link>
+            ) : <p>No jobs are available yet.</p>}
+            <Link className="nav-jobs-all" to="/freelancerpage">View all jobs</Link>
           </>}
         </section>
       )}
