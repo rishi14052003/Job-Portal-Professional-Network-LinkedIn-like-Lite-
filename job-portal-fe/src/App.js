@@ -48,7 +48,7 @@ function RouterApp() {
           <Route path="/details" element={<ProtectedRoute><Details /></ProtectedRoute>} />
           <Route path="/company" element={<ProtectedRoute><Company /></ProtectedRoute>} />
           <Route path="/freelancer" element={<ProtectedRoute><Freelancer /></ProtectedRoute>} />
-          <Route path="/companypage" element={<ProtectedRoute><CompanyPage key={location.key} selectedJobId={jobId} /></ProtectedRoute>} />
+          <Route path="/companypage" element={<ProtectedRoute><CompanyPage key={location.key} reviewPending={location.state?.reviewPending === true} selectedJobId={jobId} /></ProtectedRoute>} />
           <Route path="/freelancerpage" element={<ProtectedRoute><FreelancerPage key={location.key} selectedJobId={jobId} /></ProtectedRoute>} />
         </Routes>
       </main>

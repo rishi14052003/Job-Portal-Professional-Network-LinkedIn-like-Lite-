@@ -19,7 +19,7 @@ function statusLabel(status) {
 	return statusLabels[status] || 'Status unavailable';
 }
 
-function JobSummary({ job }) {
+function JobSummary({ job, compact }) {
 	return (
 		<div className="fl-summary">
 			<span className="fl-label">Job title</span>
@@ -28,7 +28,12 @@ function JobSummary({ job }) {
 				<div><dt>Company name</dt><dd>{job.companyName}</dd></div>
 				<div><dt>Job location</dt><dd>{job.location}</dd></div>
 			</dl>
-			<p className="fl-description">{job.description}</p>
+			{compact ? (
+				<details className="fl-description-toggle">
+					<summary>Job description</summary>
+					<p className="fl-description">{job.description}</p>
+				</details>
+			) : <p className="fl-description">{job.description}</p>}
 		</div>
 	);
 }
@@ -40,7 +45,6 @@ export default function FreelancerPage({ selectedJobId }) {
 	const [pagination, setPagination] = useState({
 		currentPage: 1,
 		totalPages: 1,
-		totalJobs: 0,
 		limit: 10,
 	});
 	const [applyingJobIds, setApplyingJobIds] = useState([]);
@@ -48,6 +52,7 @@ export default function FreelancerPage({ selectedJobId }) {
 	const [applicationsState, setApplicationsState] = useState('loading');
 	const [refreshCount, setRefreshCount] = useState(0);
 	const [view, setView] = useState('available');
+	const [compact, setCompact] = useState(false);
 	const [statusFilter, setStatusFilter] = useState('All statuses');
 	const [jobsState, setJobsState] = useState('loading');
 	const [jobsRetry, setJobsRetry] = useState(0);
@@ -71,7 +76,7 @@ export default function FreelancerPage({ selectedJobId }) {
 			.then(({ data }) => {
 				setJobs(data.jobs);
 				setJobsState('ready');
-				setPagination(prev => ({ ...prev, currentPage: data.currentPage, totalPages: data.totalPages, totalJobs: data.totalJobs }));
+				setPagination(prev => ({ ...prev, currentPage: data.currentPage, totalPages: data.totalPages }));
 			})
 			.catch(err => {
 				if (!isCancel(err)) setJobsState('error');
@@ -167,7 +172,6 @@ export default function FreelancerPage({ selectedJobId }) {
 		? applications.filter(app => statusFilter === 'All statuses' || statusLabel(app.status) === statusFilter)
 		: jobs;
 	const listState = applied ? applicationsState : jobsState;
-	const jobCount = pagination.totalJobs;
 	const selectView = next => {
 		setView(next);
 		setErrorMessage('');
@@ -200,11 +204,17 @@ export default function FreelancerPage({ selectedJobId }) {
 				</header>
 				<div className="fl-toolbar">
 					<h2>{applied ? 'Your applications' : 'Available opportunities'}</h2>
-					{applied ? (
-						<select aria-label="Filter applications by status" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
-							{['All statuses', ...new Set(Object.values(statusLabels))].map(status => <option key={status}>{status}</option>)}
-						</select>
-					) : jobsState === 'ready' && <span>{jobCount} {jobCount === 1 ? 'job' : 'jobs'}</span>}
+					<div className="fl-controls">
+						{applied && (
+							<select aria-label="Filter applications by status" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
+								{['All statuses', ...new Set(Object.values(statusLabels))].map(status => <option key={status}>{status}</option>)}
+							</select>
+						)}
+						<div className="feed-options" role="group" aria-label="Job card layout">
+							<button type="button" aria-pressed={!compact} onClick={() => setCompact(false)}>Detailed</button>
+							<button type="button" aria-pressed={compact} onClick={() => setCompact(true)}>Compact</button>
+						</div>
+					</div>
 				</div>
 				{feedback}
 				{!applied && requestedPage === null && jobsState === 'ready' && !jobs.some(job => String(job.id) === selectedJobId) &&
@@ -221,8 +231,8 @@ export default function FreelancerPage({ selectedJobId }) {
 								const id = applied ? job.job_id : job.id;
 								const application = applied ? job : applicationsByJob.get(id);
 								return (
-									<article className="fl-job" key={id} tabIndex={-1} ref={!applied && String(id) === selectedJobId ? jobRef : null} aria-label={job.title}>
-										<JobSummary job={job} />
+									<article className={compact ? "fl-job fl-job-compact" : "fl-job"} key={id} tabIndex={-1} ref={!applied && String(id) === selectedJobId ? jobRef : null} aria-label={job.title}>
+										<JobSummary job={job} compact={compact} />
 										<div className="fl-job-footer">
 											{application ? applicationActions(application) : (
 												<button className="fl-button" onClick={() => handleApply(job)} disabled={applicationsState !== 'ready' || applyingJobIds.includes(id)}>
