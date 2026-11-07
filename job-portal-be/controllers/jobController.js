@@ -117,20 +117,23 @@ export const withdrawApplication = async (req, res, next) => {
     }
 }
 
-export const getApplicantsByJob = async (req, res, next) => {
+export const getCompanyApplicants = async (req, res, next) => {
     try {
         const { jobId } = req.params
-        const [owned] = await db.execute('SELECT id FROM jobs WHERE id = ? AND company_id = ?', [jobId, req.user.id])
-        if (!owned.length) return res.status(404).json({ message: 'Job not found' })
+        if (jobId !== undefined) {
+            const [owned] = await db.execute('SELECT id FROM jobs WHERE id = ? AND company_id = ?', [jobId, req.user.id])
+            if (!owned.length) return res.status(404).json({ message: 'Job not found' })
+        }
         const [applicants] = await db.execute(
-            `SELECT ja.id AS applicationId, ja.status, u.user_email, COALESCE(fd.name, ud.name) AS name, fd.skills_json AS skills, fd.experience
+            `SELECT ja.id AS applicationId, j.id AS jobId, j.title AS jobTitle, ja.status, u.user_email, COALESCE(fd.name, ud.name) AS name, fd.skills_json AS skills, fd.experience
             FROM job_applications ja
             JOIN user_login u ON ja.user_email = u.user_email
             LEFT JOIN freelancer_details fd ON u.id = fd.user_id
             LEFT JOIN user_details ud ON u.id = ud.user_id
             JOIN jobs j ON j.id = ja.job_id
-            WHERE ja.job_id = ? AND j.company_id = ?`,
-            [jobId, req.user.id]
+            WHERE j.company_id = ? ${jobId !== undefined ? 'AND ja.job_id = ?' : ''}
+            ORDER BY ja.id DESC`,
+            jobId !== undefined ? [req.user.id, jobId] : [req.user.id]
         )
         return res.status(200).json(applicants)
     } catch (err) {

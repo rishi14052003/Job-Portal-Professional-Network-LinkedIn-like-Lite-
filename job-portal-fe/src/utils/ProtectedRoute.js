@@ -2,7 +2,7 @@ import React from 'react';
 import { useSelector } from 'react-redux';
 import { Navigate, useLocation } from 'react-router-dom';
 
-export default function ProtectedRoute({ children }) {
+export default function ProtectedRoute({ children, requiredRole }) {
   const user = useSelector((state) => state.user);
   const location = useLocation();
 
@@ -20,6 +20,10 @@ export default function ProtectedRoute({ children }) {
       return children;
     }
     return <Navigate to="/details" replace />;
+  }
+
+  if (requiredRole && user.role !== requiredRole) {
+    return <Navigate to={user.role === 'company' ? '/companypage' : '/freelancerpage'} replace />;
   }
 
   if (user.detailsCompleted && user.role) {

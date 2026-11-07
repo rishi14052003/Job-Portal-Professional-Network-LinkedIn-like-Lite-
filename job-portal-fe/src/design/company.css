@@ -10,14 +10,12 @@
 .co-header h1 { color: white; }
 .co-header .fl-button { background: white; color: #104f81; border-color: transparent; }
 .co-header .fl-button:hover:enabled { background: #dfedf5; }
-.co-job-actions, .co-applicants li {
+.co-job-actions {
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
 }
-.co-applicants { margin-top: 16px; padding: 16px; border-radius: 10px; background: #f0f5f8; }
-.co-applicants ul { list-style: none; padding: 0; }
-.co-applicants li { padding: 12px 0; border-top: 1px solid #cedde5; }
-.co-applicants h4 { margin-bottom: 8px; font-size: 1rem; }
-.co-applicants p, .co-composer details { color: #466071; font-size: .875rem; }
+.co-route-link { display: inline-flex; align-items: center; text-decoration: none; }
+.co-review-list { list-style: none; margin: 12px 0; padding: 0; }
+.co-composer details { color: #466071; font-size: .875rem; }
 .co-composer { margin-top: 16px; }
 .co-composer fieldset { margin-top: 16px; border: 0; min-width: 0; display: grid; gap: 12px; }
 .co-composer fieldset > label { font-size: .875rem; font-weight: 600; }
@@ -28,7 +26,7 @@
 .co-workspace .co-danger { background: #a42739; border-color: #a42739; }
 .co-workspace .co-danger:hover:enabled { background: #801a2a; }
 @media (prefers-reduced-motion: no-preference) {
-  .co-applicants, .co-composer, .co-dialog[open] { animation: fl-appear .2s ease-out; }
+  .co-composer, .co-dialog[open] { animation: fl-appear .2s ease-out; }
 }
 
 .co-edit-list { min-width: 0; border: 0; display: grid; gap: 15px; margin-top: 16px; }

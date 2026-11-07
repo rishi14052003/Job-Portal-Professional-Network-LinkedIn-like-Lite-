@@ -4,6 +4,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import Register from './pages/Register.js';
 import Signin from './pages/Signin.js';
 import Details from './pages/Details.js';
+import ApplicationPage from './pages/ApplicationPage.js';
 import CompanyPage from './pages/CompanyPage.js';
 import FreelancerPage from './pages/FreelancerPage.js';
 import Company from './pages/Company.js';
@@ -48,7 +49,8 @@ function RouterApp() {
           <Route path="/details" element={<ProtectedRoute><Details /></ProtectedRoute>} />
           <Route path="/company" element={<ProtectedRoute><Company /></ProtectedRoute>} />
           <Route path="/freelancer" element={<ProtectedRoute><Freelancer /></ProtectedRoute>} />
-          <Route path="/companypage" element={<ProtectedRoute><CompanyPage key={location.key} reviewPending={location.state?.reviewPending === true} selectedJobId={jobId} /></ProtectedRoute>} />
+          <Route path="/applicationpage" element={<ProtectedRoute requiredRole="company"><ApplicationPage key={jobId} jobId={jobId} /></ProtectedRoute>} />
+          <Route path="/companypage" element={<ProtectedRoute><CompanyPage key={location.key} selectedJobId={jobId} /></ProtectedRoute>} />
           <Route path="/freelancerpage" element={<ProtectedRoute><FreelancerPage key={location.key} selectedJobId={jobId} /></ProtectedRoute>} />
         </Routes>
       </main>

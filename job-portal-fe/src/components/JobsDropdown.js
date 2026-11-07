@@ -62,7 +62,7 @@ export default function JobsDropdown({ user }) {
           {!ready ? <Link className="nav-jobs-all" to="/details">Complete your profile to continue</Link> : company ? (
             <ul>
               <li><Link to="/companypage"><strong>Manage postings</strong><small>View, edit, or publish a job</small></Link></li>
-              <li><Link to="/companypage" state={{ reviewPending: true }}><strong>Review applications</strong><small>Postings with applicants awaiting a decision</small></Link></li>
+              <li><Link to="/applicationpage"><strong>Review applications</strong><small>View applicants across your postings</small></Link></li>
             </ul>
           ) : <>
             {status === 'loading' ? <p role="status">Loading jobs…</p> : status === 'error' ? (

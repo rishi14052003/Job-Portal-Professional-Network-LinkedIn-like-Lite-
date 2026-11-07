@@ -2,7 +2,7 @@ import express from 'express'
 import { protect, requireRole } from '../middleware/authMiddleware.js'
 import {
   createJob, getAllJobs, getCompanyJobs, applyToJob, withdrawApplication,
-  getApplicantsByJob, respondToApplication, updateJob, deleteJob, getApplicationsByFreelancer
+  getCompanyApplicants, respondToApplication, updateJob, deleteJob, getApplicationsByFreelancer
 } from '../controllers/jobController.js'
 
 const router = express.Router()
@@ -18,7 +18,8 @@ router.delete('/withdraw', ...freelancer, withdrawApplication)
 router.delete('/:jobId', ...company, deleteJob)
 router.get('/applications/me', ...freelancer, getApplicationsByFreelancer)
 router.get('/freelancer/:user_email/applications', ...freelancer, getApplicationsByFreelancer)
-router.get('/:jobId/applications', ...company, getApplicantsByJob)
+router.get('/applications/received', ...company, getCompanyApplicants)
+router.get('/:jobId/applications', ...company, getCompanyApplicants)
 router.put('/applications/:applicationId/respond', ...company, respondToApplication)
 
 export default router

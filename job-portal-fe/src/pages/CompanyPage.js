@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import api from '../utils/axiosInstance.js';
 import { useSelectedJob } from '../components/useSelectedJob.js';
@@ -7,55 +8,18 @@ import '../design/company.css';
 
 const emptyDraft = { title: '', location: '', description: '' };
 
-function Applicants({ job, onDecision, revision }) {
-  const [rows, setRows] = useState(null);
-  const [failed, setFailed] = useState(false);
-  const [retry, setRetry] = useState(0);
-  useEffect(() => {
-    const controller = new AbortController();
-    setRows(null);
-    setFailed(false);
-    api.get(`/jobs/${job.id}/applications`, { signal: controller.signal })
-      .then(({ data }) => setRows(data))
-      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
-    return () => controller.abort();
-  }, [job.id, revision, retry]);
-
-  return (
-    <section id={`applicants-${job.id}`} className="co-applicants" aria-label={`Applicants for ${job.title}`}>
-      <h4>Applicants</h4>
-      {failed ? <p role="alert">Could not load applicants. <button className="fl-link" onClick={() => setRetry(n => n + 1)}>Retry</button></p>
-        : !rows ? <p role="status">Loading applicants…</p>
-        : !rows.length ? <p>No applications yet.</p>
-        : <ul>{rows.map(app => (
-          <li key={app.applicationId}>
-            <div><strong>{app.name || app.user_email}</strong>{app.name && <p>{app.user_email}</p>}</div>
-            <div className="fl-controls">
-              <span className={`status-badge status-${app.status}`}>{app.status}</span>
-              {['pending', 'reviewing'].includes(app.status) && <>
-                <button className="fl-button quiet" onClick={() => onDecision('accept', job, app)}>Accept</button>
-                <button className="fl-link danger" onClick={() => onDecision('reject', job, app)}>Reject</button>
-              </>}
-            </div>
-          </li>
-        ))}</ul>}
-    </section>
-  );
-}
-
-export default function CompanyPage({ selectedJobId, reviewPending }) {
+export default function CompanyPage({ selectedJobId }) {
   const jobRef = useSelectedJob();
   const user = useSelector(state => state.user);
   const root = useWorkspaceMotion();
   const [jobs, setJobs] = useState([]);
-  const [pendingOnly, setPendingOnly] = useState(reviewPending);
+  const [pendingOnly, setPendingOnly] = useState(false);
   const [jobsState, setJobsState] = useState('loading');
   const [revision, setRevision] = useState(0);
   const [composing, setComposing] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [draft, setDraft] = useState(emptyDraft);
-  const [expanded, setExpanded] = useState(null);
-  const [decision, setDecision] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
   const dialog = useRef(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -102,29 +66,22 @@ export default function CompanyPage({ selectedJobId, reviewPending }) {
     } finally { setBusy(false); }
   }
 
-  function ask(action, job, applicant) {
-    setDecision({ action, job, applicant });
+  function askDelete(job) {
+    setDeleteTarget(job);
     setError('');
     setNotice('');
     dialog.current.showModal();
   }
 
-  async function confirm() {
-    if (busy || !decision) return;
-    const { action, job, applicant } = decision;
+  async function confirmDelete() {
+    if (busy || !deleteTarget) return;
     setBusy(true);
     setError('');
     try {
-      if (action === 'delete') {
-        await api.delete(`/jobs/${job.id}`);
-        setExpanded(null);
-        setNotice('Job deleted successfully.');
-      } else {
-        const { data } = await api.put(`/jobs/applications/${applicant.applicationId}/respond`, { action });
-        setNotice(data.message);
-      }
+      await api.delete(`/jobs/${deleteTarget.id}`);
+      setNotice('Job deleted successfully.');
     } catch (err) {
-      setError(err.response?.data?.message || 'Could not complete this action. Please try again.');
+      setError(err.response?.data?.message || 'Could not delete this posting. Please try again.');
     } finally {
       setBusy(false);
       dialog.current?.close();
@@ -190,25 +147,25 @@ export default function CompanyPage({ selectedJobId, reviewPending }) {
                   <dl className="fl-job-meta"><div><dt>Company name</dt><dd>{job.companyName || user.companyName}</dd></div><div><dt>Job location</dt><dd>{job.location}</dd></div></dl>
                   <p className="fl-description">{job.description}</p>
                   <div className="fl-job-footer co-job-actions">
-                    <button className="fl-button quiet" aria-expanded={expanded === job.id} aria-controls={expanded === job.id ? `applicants-${job.id}` : undefined}
-                      onClick={() => setExpanded(expanded === job.id ? null : job.id)}>{expanded === job.id ? 'Hide applications' : 'View applications'} ({job.applicantCount})</button>
+                    <Link className="fl-button quiet co-route-link" to={`/applicationpage?job=${job.id}`}>
+                      View applications ({job.applicantCount})
+                    </Link>
                     <div className="fl-controls">
                       <button className="fl-link" onClick={() => openEditor(job)}>Edit</button>
-                      <button className="fl-link danger" onClick={() => ask('delete', job)}>Delete</button>
+                      <button className="fl-link danger" onClick={() => askDelete(job)}>Delete</button>
                     </div>
                   </div>
-                  {expanded === job.id && <Applicants job={job} revision={revision} onDecision={ask} />}
                 </article>
               ))}</div>}
           </section>
         )}
       </div>
       <dialog ref={dialog} className="withdraw-dialog co-dialog" data-lenis-prevent aria-labelledby="decision-heading" onCancel={e => { if (busy) e.preventDefault(); }}>
-        <h2 id="decision-heading">{decision?.action === 'delete' ? 'Delete job posting?' : decision?.action === 'accept' ? 'Accept application?' : 'Reject application?'}</h2>
-        <p>{decision?.applicant && <>{decision.applicant.name || decision.applicant.user_email} · </>}<strong>{decision?.job.title}</strong></p>
+        <h2 id="decision-heading">Delete job posting?</h2>
+        <p><strong>{deleteTarget?.title}</strong></p>
         <div className="fl-controls">
           <button className="fl-button quiet" autoFocus disabled={busy} onClick={() => dialog.current.close()}>Cancel</button>
-          <button className={decision?.action === 'accept' ? 'fl-button' : 'fl-button co-danger'} disabled={busy} onClick={confirm}>{busy ? 'Saving…' : 'Confirm'}</button>
+          <button className="fl-button co-danger" disabled={busy} onClick={confirmDelete}>{busy ? 'Saving…' : 'Confirm'}</button>
         </div>
       </dialog>
     </div>
