@@ -14,7 +14,6 @@
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
 }
 .co-route-link { display: inline-flex; align-items: center; text-decoration: none; }
-.co-review-list { list-style: none; margin: 12px 0; padding: 0; }
 .co-composer details { color: #466071; font-size: .875rem; }
 .co-composer { margin-top: 16px; }
 .co-composer fieldset { margin-top: 16px; border: 0; min-width: 0; display: grid; gap: 12px; }
