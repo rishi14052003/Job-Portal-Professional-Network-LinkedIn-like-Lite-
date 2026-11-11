@@ -26,9 +26,8 @@ export const getAllJobs = async (req, res, next) => {
       if (!Number.isSafeInteger(id) || id < 1) {
         return res.status(400).json({ message: 'Invalid job ID.' });
       }
-      // The feed is sorted newest first. Resolve the page even if newer jobs were posted.
-      const [rows] = await db.execute('SELECT COUNT(*) AS newer FROM jobs WHERE id > ?', [id]);
-      page = Math.floor(rows[0].newer / limit) + 1;
+      const [rows] = await db.execute('SELECT COUNT(*) AS earlierCount FROM jobs j JOIN jobs target ON target.id = ? WHERE (j.created_at, j.id) < (target.created_at, target.id)', [id]);
+      page = Math.floor(rows[0].earlierCount / limit) + 1;
     }
     const [totalRows] = await db.execute('SELECT COUNT(id) AS count FROM jobs');
     const totalJobs = totalRows[0].count;
@@ -38,10 +37,10 @@ export const getAllJobs = async (req, res, next) => {
     const offset = (page - 1) * limit;
 
     const query = `
-      SELECT jp.id, jp.title, jp.description, jp.location, jp.company_id, ud.company_name AS companyName
+      SELECT jp.id, jp.title, jp.description, jp.location, UNIX_TIMESTAMP(jp.created_at) * 1000 AS postedAt, jp.company_id, ud.company_name AS companyName
       FROM jobs jp
       LEFT JOIN user_details ud ON jp.company_id = ud.user_id
-      ORDER BY jp.id DESC
+      ORDER BY jp.created_at ASC, jp.id ASC
       LIMIT ${limit} OFFSET ${offset};
     `;
 
@@ -191,12 +190,12 @@ export const getApplicationsByFreelancer = async (req, res, next) => {
     try {
         const { user_email } = req.user
         const [applications] = await db.execute(
-            `SELECT ja.id AS applicationId, ja.status, ja.job_id, jp.title, jp.description, ud.company_name AS companyName, jp.location
+            `SELECT ja.id AS applicationId, ja.status, ja.job_id, jp.title, jp.description, ud.company_name AS companyName, jp.location, UNIX_TIMESTAMP(jp.created_at) * 1000 AS postedAt
             FROM job_applications ja
             JOIN jobs jp ON ja.job_id = jp.id
             LEFT JOIN user_details ud ON jp.company_id = ud.user_id
             WHERE ja.user_email = ?
-            ORDER BY ja.id DESC`,
+            ORDER BY jp.created_at ASC, jp.id ASC`,
             [user_email]
         )
         return res.status(200).json({ success: true, applications })

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Briefcase, Building2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import PostedAge from './PostedAge.js';
 import api from '../utils/axiosInstance.js';
 import '../design/jobs-dropdown.css';
 
@@ -58,7 +59,6 @@ export default function JobsDropdown({ user }) {
       </button>
       {open && (
         <section id="navbar-jobs-panel" aria-label={label + " dropdown"} className="nav-jobs-panel" data-lenis-prevent>
-          <h2>{company ? 'Hiring tools' : 'Latest jobs'}</h2>
           {!ready ? <Link className="nav-jobs-all" to="/details">Complete your profile to continue</Link> : company ? (
             <ul>
               <li><Link to="/companypage"><strong>Manage postings</strong><small>View, edit, or publish a job</small></Link></li>
@@ -69,9 +69,9 @@ export default function JobsDropdown({ user }) {
               <p role="alert">Could not load jobs. <button type="button" onClick={() => { setStatus('loading'); setRetry(n => n + 1); }}>Retry</button></p>
             ) : jobs.length ? (
               <ul>{jobs.map(job => (
-                <li key={job.id}><Link to={'/freelancerpage?job=' + job.id}>
-                  <strong>{job.title}</strong>
-                  <small>{[job.companyName, job.location].filter(Boolean).join(' · ')}</small>
+                <li key={job.id}><Link className="nav-posting" to={'/freelancerpage?job=' + job.id}>
+                  <div><strong>{job.title}</strong><small>{[job.companyName, job.location].filter(Boolean).join(' · ')}</small></div>
+                  <PostedAge postedAt={job.postedAt} />
                 </Link></li>
               ))}</ul>
             ) : <p>No jobs are available yet.</p>}

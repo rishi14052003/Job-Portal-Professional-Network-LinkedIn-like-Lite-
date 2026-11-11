@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { isCancel } from 'axios';
+import PostedAge from '../components/PostedAge.js';
 import api from '../utils/axiosInstance.js';
 import { useSelector } from 'react-redux';
 import { useSelectedJob } from '../components/useSelectedJob.js';
@@ -22,7 +23,7 @@ function statusLabel(status) {
 function JobSummary({ job, compact }) {
 	return (
 		<div className="fl-summary">
-			<span className="fl-label">Job title</span>
+			<div className="fl-job-kicker"><span className="fl-label">Job title</span><PostedAge postedAt={job.postedAt} /></div>
 			<h3>{job.title}</h3>
 			<dl className="fl-job-meta">
 				<div><dt>Company name</dt><dd>{job.companyName}</dd></div>
