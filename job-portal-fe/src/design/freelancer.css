@@ -155,3 +155,7 @@
 .fl-job-compact .fl-job-footer { margin-top: 8px; padding-top: 8px; }
 .fl-description-toggle summary { cursor: pointer; color: #125b92; font-size: .86rem; font-weight: 600; }
 .fl-description-toggle[open] summary { margin-bottom: 6px; }
+
+.fl-job-kicker { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.job-posted { display: grid; gap: 2px; text-align: right; color: #405869; font-size: .78rem; line-height: 1.4; font-variant-numeric: tabular-nums; }
+.job-posted-label { color: #526979; font-size: .73rem; }
