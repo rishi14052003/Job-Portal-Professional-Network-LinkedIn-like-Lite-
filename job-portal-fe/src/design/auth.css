@@ -98,3 +98,17 @@
   .auth-orbits span { font-size: 32px; }
   .auth-panel { padding: 28px 22px; }
 }
+
+.auth-register { --accent: #08644e; }
+.auth-register .auth-art { background: linear-gradient(145deg, #103d3a, #096044 72%, #258267); }
+.auth-register .auth-orbits { transform: translate(-50%, -50%) rotate(-32deg); }
+.auth-register .auth-orbits span { transform: rotate(32deg); }
+.auth-rules { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; margin: 0; }
+.auth-rules li { background: #eff3f4; color: #455966; border-radius: 5px; padding: 5px 7px; font-size: .75rem; }
+.auth-rules li[data-met="true"] { background: #d8f4e5; color: #155339; }
+.auth-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (prefers-reduced-motion: no-preference) {
+  .auth-rules li { transition: color .2s, background-color .2s; }
+  .auth-rules li[data-met="true"] > span:first-child { display: inline-block; animation: auth-check .28s ease-out; }
+  @keyframes auth-check { from { transform: scale(.55); } to { transform: scale(1); } }
+}
