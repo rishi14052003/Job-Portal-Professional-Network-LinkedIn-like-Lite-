@@ -1,0 +1,44 @@
+.footer.network-footer {
+  position: relative;
+  box-sizing: border-box;
+  margin-top: 0;
+  border-top: 0;
+  background: linear-gradient(115deg, #082f48, #105165);
+  font-family: 'Inter Variable', Arial, sans-serif;
+}
+
+.footer-rule {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: linear-gradient(90deg, #63d9cb, #a3f4df 48%, #3583ad);
+}
+
+.network-footer .social-icons a:is(:hover, :focus-visible) {
+  background: #c2fbec;
+  color: #093a4c;
+  border-color: #c2fbec;
+}
+
+.network-footer .social-icons a:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 4px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .network-footer .social-icons svg {
+    transition: translate 180ms ease;
+  }
+
+  .network-footer .social-icons a:is(:hover, :focus-visible) svg {
+    translate: 0 -2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .network-footer .social-icons a,
+  .network-footer .social-icons a:hover {
+    transform: none;
+    transition: none;
+  }
+}
