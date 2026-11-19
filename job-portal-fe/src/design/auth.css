@@ -112,3 +112,11 @@
   .auth-rules li[data-met="true"] > span:first-child { display: inline-block; animation: auth-check .28s ease-out; }
   @keyframes auth-check { from { transform: scale(.55); } to { transform: scale(1); } }
 }
+
+.auth-recovery-result { margin-top: 22px; padding: 18px; background: #eef7f4; border-radius: 10px; }
+.auth-recovery-result p { margin-bottom: 0; line-height: 1.5; }
+.auth-back { margin-top: 18px; }
+@media (prefers-reduced-motion: no-preference) {
+  .auth-recovery-result { animation: recovery-reveal .3s ease-out; }
+  @keyframes recovery-reveal { from { opacity: .4; transform: translateY(5px); } }
+}

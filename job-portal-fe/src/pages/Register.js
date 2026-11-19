@@ -1,3 +1,4 @@
+import PasswordRules from '../components/PasswordRules.jsx';
 import React, { useState, useEffect } from 'react';
 import { useDispatch } from 'react-redux';
 import { registerSuccess, resetUser } from '../redux/userSlice.js';
@@ -99,12 +100,6 @@ export default function Register() {
     }
   };
 
-  const requirements = [
-    { label: '8 characters', met: password.length >= 8 },
-    { label: 'Uppercase letter', met: /[A-Z]/.test(password) },
-    { label: 'Passwords match', met: Boolean(password) && password === confirmPassword },
-  ];
-
   return (
     <AuthLayout variant="register" title="Create an account" subtitle="Join the Workaholic professional network.">
       <form onSubmit={handleRegister}>
@@ -114,14 +109,7 @@ export default function Register() {
           aria-describedby="password-rules" value={password} onChange={e => setPassword(e.target.value)} invalid={errorFields.password} />
         <AuthField id="register-confirm" label="Confirm password" type="password" autoComplete="new-password"
           aria-describedby="password-rules" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} invalid={errorFields.confirm} />
-        <ul className="auth-rules" id="password-rules" aria-label="Password requirements">
-          {requirements.map(({ label, met }) => (
-            <li key={label} data-met={met}>
-              <span aria-hidden="true">{met ? '✓' : '○'}</span> {label}
-              <span className="auth-sr"> {met ? 'met' : 'required'}</span>
-            </li>
-          ))}
-        </ul>
+        <PasswordRules password={password} confirmPassword={confirmPassword} />
         {error && <p className="auth-error" role="alert">{error}</p>}
         <button className="auth-submit" disabled={!ready || submitting}>
           {submitting ? 'Creating account…' : 'Create account'}
