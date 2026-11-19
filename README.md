@@ -16,7 +16,7 @@
 
 ## 🌟 About Workaholic
 
-Workaholic isn't just another job board—it's a comprehensive professional networking platform where careers are built and companies find their perfect matches. Whether you're a freelancer looking for exciting projects or a company seeking top talent, Workaholic streamlines the entire process with elegance and efficiency.
+Workaholic isn't just another job board - it's a comprehensive professional networking platform where careers are built and companies find their perfect matches. Whether you're a freelancer looking for exciting projects or a company seeking top talent, Workaholic streamlines the entire process with elegance and efficiency.
 
 ### 🎯 Our Mission
 
@@ -188,6 +188,287 @@ NODE_ENV=development
 VITE_APP_BASE_URL=
 ```
 
+## Password recovery
+
+On the sign-in page, choose **Forgot password?** to open `/forgot-password`. The email links to `/reset-password#token=...`. URL fragments stay in the browser during page requests. The form sends the token to the API only when submitting a new password.
+
+### Existing database
+
+Apply the additive migration once with a MySQL account that can create tables, before starting the updated API. From the repository root, open the MySQL client and run:
+
+```sql
+USE workaholic;
+SOURCE migrations/2026-11-19-password-recovery.sql;
+```
+
+Fresh installations get the table from `database-setup.sql`. The API account needs its usual SELECT, INSERT and UPDATE privileges on the recovery table.
+
+### Email delivery
+
+Set these values in `job-portal-be/.env`, then restart the API. Use your SMTP provider's authorized sender and credentials. Keep secrets in the deployment environment.
+
+```dotenv
+FRONTEND_URL=http://localhost:3000
+SMTP_HOST=smtp.example.com
+SMTP_PORT=587
+SMTP_FROM=Workaholic <accounts@example.com>
+SMTP_USER=
+SMTP_PASS=
+```
+
+For deployment, set `FRONTEND_URL` to the public HTTPS origin of the React app and configure the host to serve the app on direct visits to both recovery routes. Port 465 uses implicit TLS. Port 587 requires STARTTLS in production. For local testing, point the host and port at a local SMTP capture service and use its inbox.
+
+Reset links expire after 30 minutes. Each new request replaces the previous link for that account. The database stores a SHA-256 digest of the random token. A successful reset consumes it, updates the bcrypt password hash and revokes earlier sessions in one database statement. A valid email submission receives the same response for an existing or unknown account. The API limits requests per client IP per 15 minutes (10 link requests and 20 reset submissions). Limits are in memory per API process. When deploying behind a reverse proxy, configure Express to trust only your known proxy hops so IP limits reflect the client.
+
+## Database schema
+
+The `workaholic` database uses `utf8mb4` and `utf8mb4_unicode_ci`. The definitions below include all tables, columns, defaults, constraints and indexes from the installation script. [Full installation SQL](database-setup.sql)
+
+<details>
+<summary><code>user_login</code></summary>
+
+```sql
+CREATE TABLE IF NOT EXISTS user_login (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_email VARCHAR(255) NOT NULL UNIQUE,
+    password VARCHAR(255) NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_user_email (user_email),
+    INDEX idx_created_at (created_at)
+);
+```
+
+</details>
+
+<details>
+<summary><code>password_recovery</code></summary>
+
+```sql
+CREATE TABLE IF NOT EXISTS password_recovery (
+    user_id INT PRIMARY KEY,
+    token_hash BINARY(32) UNIQUE,
+    expires_at DATETIME,
+    session_version INT UNSIGNED NOT NULL DEFAULT 0,
+    FOREIGN KEY (user_id) REFERENCES user_login(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+```
+
+</details>
+
+<details>
+<summary><code>user_details</code></summary>
+
+```sql
+CREATE TABLE IF NOT EXISTS user_details (
+    user_id INT PRIMARY KEY,
+    name VARCHAR(255),
+    age INT,
+    role ENUM('freelancer', 'company', 'admin') DEFAULT NULL,
+    company_name VARCHAR(255),
+    location VARCHAR(255),
+    companies JSON,
+    details_completed TINYINT(1) DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES user_login(id) ON DELETE CASCADE,
+    INDEX idx_role (role),
+    INDEX idx_company_name (company_name),
+    INDEX idx_location (location),
+    INDEX idx_details_completed (details_completed)
+);
+```
+
+</details>
+
+<details>
+<summary><code>freelancer_details</code></summary>
+
+```sql
+CREATE TABLE IF NOT EXISTS freelancer_details (
+    user_id INT PRIMARY KEY,
+    name VARCHAR(255),
+    skills_json JSON,
+    experience TEXT,
+    portfolio_url VARCHAR(500),
+    hourly_rate DECIMAL(10,2),
+    availability_status ENUM('available', 'busy', 'unavailable') DEFAULT 'available',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES user_login(id) ON DELETE CASCADE,
+    INDEX idx_availability (availability_status),
+    INDEX idx_hourly_rate (hourly_rate)
+);
+```
+
+</details>
+
+<details>
+<summary><code>jobs</code></summary>
+
+```sql
+CREATE TABLE IF NOT EXISTS jobs (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(255) NOT NULL,
+    description TEXT NOT NULL,
+    location VARCHAR(255) NOT NULL,
+    company_id INT,
+    company_name VARCHAR(255),
+    user_email VARCHAR(255) NOT NULL,
+    job_type ENUM('full-time', 'part-time', 'contract', 'freelance', 'internship') DEFAULT 'full-time',
+    salary_range VARCHAR(100),
+    experience_level ENUM('entry', 'mid', 'senior', 'executive') DEFAULT 'mid',
+    remote_work TINYINT(1) DEFAULT 0,
+    status ENUM('active', 'closed', 'draft') DEFAULT 'active',
+    application_count INT DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_company_id (company_id),
+    INDEX idx_user_email (user_email),
+    INDEX idx_location (location),
+    INDEX idx_job_type (job_type),
+    INDEX idx_experience_level (experience_level),
+    INDEX idx_status (status),
+    INDEX idx_created_at (created_at),
+    FULLTEXT idx_job_search (title, description)
+);
+```
+
+</details>
+
+<details>
+<summary><code>job_applications</code></summary>
+
+```sql
+CREATE TABLE IF NOT EXISTS job_applications (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    job_id INT NOT NULL,
+    user_email VARCHAR(255) NOT NULL,
+    cover_letter TEXT,
+    resume_url VARCHAR(500),
+    expected_salary DECIMAL(10,2),
+    availability_date DATE,
+    status ENUM('pending', 'reviewing', 'accepted', 'rejected', 'withdrawn') DEFAULT 'pending',
+    applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE,
+    INDEX idx_job_id (job_id),
+    INDEX idx_user_email (user_email),
+    INDEX idx_status (status),
+    INDEX idx_applied_at (applied_at),
+    UNIQUE KEY unique_application (job_id, user_email)
+);
+```
+
+</details>
+
+<details>
+<summary><code>companies</code></summary>
+
+```sql
+CREATE TABLE IF NOT EXISTS companies (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT UNIQUE,
+    company_name VARCHAR(255) NOT NULL,
+    industry VARCHAR(100),
+    company_size ENUM('1-10', '11-50', '51-200', '201-500', '500+'),
+    website VARCHAR(500),
+    description TEXT,
+    logo_url VARCHAR(500),
+    headquarters VARCHAR(255),
+    founded_year INT,
+    company_type ENUM('startup', 'sme', 'enterprise', 'agency') DEFAULT 'sme',
+    verification_status ENUM('pending', 'verified', 'rejected') DEFAULT 'pending',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES user_login(id) ON DELETE CASCADE,
+    INDEX idx_company_name (company_name),
+    INDEX idx_industry (industry),
+    INDEX idx_verification_status (verification_status),
+    INDEX idx_company_type (company_type)
+);
+```
+
+</details>
+
+<details>
+<summary><code>saved_jobs</code></summary>
+
+```sql
+CREATE TABLE IF NOT EXISTS saved_jobs (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_email VARCHAR(255) NOT NULL,
+    job_id INT NOT NULL,
+    saved_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE,
+    INDEX idx_user_email (user_email),
+    INDEX idx_job_id (job_id),
+    UNIQUE KEY unique_save (user_email, job_id)
+);
+```
+
+</details>
+
+<details>
+<summary><code>messages</code></summary>
+
+```sql
+CREATE TABLE IF NOT EXISTS messages (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    sender_email VARCHAR(255) NOT NULL,
+    receiver_email VARCHAR(255) NOT NULL,
+    job_id INT,
+    subject VARCHAR(255),
+    message TEXT NOT NULL,
+    message_type ENUM('inquiry', 'application_followup', 'offer', 'general') DEFAULT 'general',
+    is_read TINYINT(1) DEFAULT 0,
+    sent_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE SET NULL,
+    INDEX idx_sender (sender_email),
+    INDEX idx_receiver (receiver_email),
+    INDEX idx_job_id (job_id),
+    INDEX idx_is_read (is_read),
+    INDEX idx_sent_at (sent_at)
+);
+```
+
+</details>
+
+<details>
+<summary><code>notifications</code></summary>
+
+```sql
+CREATE TABLE IF NOT EXISTS notifications (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_email VARCHAR(255) NOT NULL,
+    title VARCHAR(255) NOT NULL,
+    message TEXT NOT NULL,
+    notification_type ENUM('application_update', 'message', 'job_recommendation', 'system') DEFAULT 'system',
+    related_id INT,
+    is_read TINYINT(1) DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_user_email (user_email),
+    INDEX idx_notification_type (notification_type),
+    INDEX idx_is_read (is_read),
+    INDEX idx_created_at (created_at)
+);
+```
+
+</details>
+
+Additional composite indexes in the installation script:
+
+- `idx_jobs_location_type` on `jobs(location, job_type, status)`
+- `idx_applications_status_date` on `job_applications(status, applied_at)`
+- `idx_messages_unread` on `messages(receiver_email, is_read, sent_at)`
+
+| Database object | Purpose |
+| --- | --- |
+| View `active_jobs_with_company` | Active postings with company industry, size and type, ordered by posting date descending. |
+| View `user_applications_detail` | Applications joined to their job title, company, location, salary range and job type, ordered by application date descending. |
+| Trigger `update_application_count` | Increments the job's application count after an application is inserted. |
+| Trigger `decrease_application_count` | Decrements the count when an application's status changes to withdrawn, with zero as the minimum. |
+
 ## 🎯 API Endpoints
 
 ### 🔐 Authentication
@@ -195,6 +476,8 @@ VITE_APP_BASE_URL=
 |--------|----------|-------------|
 | `POST` | `/api/users/register` | User registration |
 | `POST` | `/api/users/login` | User login |
+| `POST` | `/api/users/forgot-password` | Request a reset link with `{"user_email":"name@example.com"}` |
+| `POST` | `/api/users/reset-password` | Submit the emailed token and new password as `{"token":"...","password":"..."}` |
 | `GET` | `/api/users/profile` | Get your own profile (Bearer token) |
 | `PUT` | `/api/users/update` | Update user profile |
 

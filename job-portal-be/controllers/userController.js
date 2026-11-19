@@ -52,12 +52,12 @@ export async function loginUser(req, res) {
   const email = typeof req.body.user_email === 'string' ? req.body.user_email.trim() : ''
   const password = typeof req.body.password === 'string' ? req.body.password.trim() : ''
   if (!email || !password) return res.status(400).json({ success: false, message: 'Email and password required' })
-  const [accounts] = await db.execute('SELECT id, user_email, password FROM user_login WHERE user_email = ?', [email])
+  const [accounts] = await db.execute('SELECT u.id, u.user_email, u.password, COALESCE(r.session_version, 0) AS version FROM user_login u LEFT JOIN password_recovery r ON r.user_id = u.id WHERE u.user_email = ?', [email])
   const account = accounts[0]
   if (!account) return res.status(404).json({ success: false, message: 'User not registered' })
   if (!await bcrypt.compare(password, account.password)) return res.status(401).json({ success: false, message: 'Incorrect password' })
   const userDetails = await readDetails(account.id)
-  return res.json({ success: true, message: 'Login successful', token: signToken(account.id), user_email: account.user_email,
+  return res.json({ success: true, message: 'Login successful', token: signToken(account.id, account.version), user_email: account.user_email,
     userDetails, role: userDetails.role, isNewUser: !userDetails.detailsCompleted })
 }
 

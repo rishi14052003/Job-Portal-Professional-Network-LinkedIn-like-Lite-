@@ -4,22 +4,25 @@ import db from '../config/db.js'
 
 if (!process.env.JWT_SECRET) throw new Error('Set JWT_SECRET before starting the API')
 
-export const signToken = id => jwt.sign({ id }, process.env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '1h' })
+export const signToken = (id, version = 0) => jwt.sign({ id, version }, process.env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '1h' })
 
 export async function protect(req, res, next) {
   const token = req.headers.authorization?.match(/^Bearer (\S+)$/i)?.[1]
+  let version
   let id
   try {
     const claims = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] })
     id = claims.id
+    version = claims.version ?? 0
     if (!Number.isSafeInteger(id) || id < 1) throw new Error('Invalid account')
   } catch {
     return res.status(401).json({ message: 'Sign in to continue.' })
   }
   const [accounts] = await db.execute(
-    'SELECT l.id, l.user_email, d.role FROM user_login l LEFT JOIN user_details d ON d.user_id = l.id WHERE l.id = ?', [id]
+    'SELECT l.id, l.user_email, d.role, COALESCE(r.session_version, 0) AS version FROM user_login l LEFT JOIN password_recovery r ON r.user_id = l.id LEFT JOIN user_details d ON d.user_id = l.id WHERE l.id = ?', [id]
   )
   if (!accounts.length) return res.status(401).json({ message: 'Account no longer exists.' })
+  if (accounts[0].version !== version) return res.status(401).json({ message: 'Sign in again with your updated password.' })
   req.user = accounts[0]
   // Older clients send an email as well as their token. It must identify this account.
   const emails = [req.body?.user_email, req.query.user_email, req.params.user_email, req.params.email]

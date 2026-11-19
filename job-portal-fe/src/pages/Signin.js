@@ -125,6 +125,7 @@ export default function Signin() {
           value={email} onChange={e => setEmail(e.target.value)} invalid={errorFields.email} />
         <AuthField id="signin-password" label="Password" type="password" autoComplete="current-password"
           value={password} onChange={e => setPassword(e.target.value)} invalid={errorFields.password} />
+        <p className="auth-switch"><Link to="/forgot-password">Forgot password?</Link></p>
         {error && <p className="auth-error" role="alert">{error}</p>}
         <button className="auth-submit" disabled={!ready || submitting}>
           {submitting ? 'Signing in…' : 'Sign in'}
