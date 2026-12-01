@@ -2,10 +2,11 @@ import React, { useState, useEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { loginSuccess } from "../redux/userSlice.js";
 import { useNavigate } from "react-router-dom";
-import { Building, User } from "lucide-react";
+import { Building, Pencil, User } from "lucide-react";
 import "../design/style.css";
 
 import api from '../utils/axiosInstance.js';
+import ExperienceInput, { MAX_EXPERIENCE_YEARS } from '../components/ExperienceInput.js';
 
 function Details() {
   const user = useSelector((state) => state.user);
@@ -22,6 +23,8 @@ function Details() {
   const [companyList, setCompanyList] = useState(user.companies || []);
   const [skillsList, setSkillsList] = useState(user.skillsList || []);
   const [error, setError] = useState("");
+  const [editingIndex, setEditingIndex] = useState(null);
+  const [entrySaved, setEntrySaved] = useState(false);
   const dispatch = useDispatch();
   const navigate = useNavigate();
 
@@ -58,6 +61,10 @@ function Details() {
   }, [user, navigate]);
 
   const handleSave = async () => {
+    if (editingIndex !== null) {
+      setError("Save or cancel your edit before saving your profile.");
+      return;
+    }
     const ageNumber = age === "" ? NaN : Number(age);
     if (!firstName || !lastName || age === "" || isNaN(ageNumber) || role === "") {
       setError("Please fill in all fields");
@@ -111,24 +118,58 @@ function Details() {
     }
   };
 
-  const handleCompanyAddOrSave = () => {
-    if (companyList.length >= 1) {
-      setError("You can only add 1 company.");
-      return;
-    }
-
-    if (!companyName || !location) {
-      setError("Please provide company name and location");
-      return;
-    }
-    setCompanyList([{ companyName, location }]);
-    setCompanyName("");
-    setLocation("");
+  const finishEntry = (saved) => {
+    setEditingIndex(null);
+    setEntrySaved(saved);
     setError("");
   };
 
+  const cancelEdit = () => {
+    if (role === "company") {
+      setCompanyName("");
+      setLocation("");
+    } else {
+      setSkills("");
+      setExperience("");
+    }
+    finishEntry(false);
+  };
+
+  const changeRole = (nextRole) => {
+    if (editingIndex !== null) cancelEdit();
+    else finishEntry(false);
+    setRole(nextRole);
+  };
+
+  const editEntry = (index) => {
+    setEditingIndex(index);
+    setEntrySaved(false);
+    setError("");
+    if (role === "company") {
+      setCompanyName(companyList[index].companyName);
+      setLocation(companyList[index].location);
+    } else {
+      setSkills(skillsList[index].skills);
+      setExperience(String(skillsList[index].experience));
+    }
+  };
+
+  const handleCompanyAddOrSave = () => {
+    if (!companyName.trim() || !location.trim()) {
+      setError("Please provide company name and location");
+      return;
+    }
+    const entry = { companyName: companyName.trim(), location: location.trim() };
+    setCompanyList(prev => editingIndex === null ? [entry] : prev.map((item, i) => i === editingIndex ? entry : item));
+    setCompanyName("");
+    setLocation("");
+    finishEntry(true);
+  };
+
   const handleSkillAddOrSave = () => {
-    if (!skills || experience === "") {
+    setEntrySaved(false);
+    if (Number(experience) > MAX_EXPERIENCE_YEARS) return;
+    if (!skills.trim() || experience === "") {
       setError("Please provide skills and experience");
       return;
     }
@@ -137,10 +178,11 @@ function Details() {
       setError("Experience cannot be negative");
       return;
     }
-    setSkillsList([...skillsList, { skills, experience: expNum }]);
+    const entry = { skills: skills.trim(), experience: expNum };
+    setSkillsList(prev => editingIndex === null ? [...prev, entry] : prev.map((item, i) => i === editingIndex ? entry : item));
     setSkills("");
     setExperience("");
-    setError("");
+    finishEntry(true);
   };
 
   return (
@@ -205,7 +247,7 @@ function Details() {
                     name="role"
                     value="company"
                     checked={role === "company"}
-                    onChange={(e) => setRole(e.target.value)}
+                    onChange={(e) => changeRole(e.target.value)}
                   />
                   <label htmlFor="company">
                     <Building size={20} />
@@ -219,7 +261,7 @@ function Details() {
                     name="role"
                     value="freelancer"
                     checked={role === "freelancer"}
-                    onChange={(e) => setRole(e.target.value)}
+                    onChange={(e) => changeRole(e.target.value)}
                   />
                   <label htmlFor="freelancer">
                     <User size={20} />
@@ -231,10 +273,10 @@ function Details() {
           </div>
 
           {role === "company" && (
-            <div className="form-section">
+            <div className="form-section" onChange={() => setEntrySaved(false)}>
               <h2 className="section-title">Company Information</h2>
               
-              {companyList.length === 0 ? (
+              {(companyList.length === 0 || editingIndex !== null) && (
                 <>
                   <div className="form-group">
                     <label className="form-label">Company Name</label>
@@ -262,14 +304,11 @@ function Details() {
                       onClick={handleCompanyAddOrSave}
                       className="button primary"
                     >
-                      Add Company
+                      {editingIndex === null ? "Add Company" : "Save changes"}
                     </button>
+                    {editingIndex !== null && <button type="button" className="button secondary" onClick={cancelEdit}>Cancel</button>}
                   </div>
                 </>
-              ) : (
-                <div className="alert alert-success">
-                  You've successfully added your company details.
-                </div>
               )}
 
               <ul className="output company-list">
@@ -281,6 +320,9 @@ function Details() {
                     <div className="entry-text">
                       <strong>Location:</strong> {item.location}
                     </div>
+                    <button type="button" className="details-edit" aria-label={`Edit company ${item.companyName}`} onClick={() => editEntry(index)} disabled={editingIndex !== null}>
+                      <Pencil size={14} aria-hidden="true" /> Edit
+                    </button>
                   </li>
                 ))}
               </ul>
@@ -288,7 +330,7 @@ function Details() {
           )}
 
           {role === "freelancer" && (
-            <div className="form-section">
+            <div className="form-section" onChange={() => setEntrySaved(false)}>
               <h2 className="section-title">Skills & Experience</h2>
               
               <div className="form-group">
@@ -302,14 +344,10 @@ function Details() {
                 />
               </div>
               <div className="form-group">
-                <label className="form-label">Experience (years)</label>
-                <input
-                  type="number"
-                  min="0"
-                  max="40"
-                  placeholder="Years of experience"
+                <ExperienceInput
+                  labelClassName="form-label"
                   value={experience}
-                  onChange={(e) => setExperience(e.target.value)}
+                  onChange={setExperience}
                   className="input"
                 />
               </div>
@@ -319,8 +357,9 @@ function Details() {
                   onClick={handleSkillAddOrSave}
                   className="button primary"
                 >
-                  Add Skill
+                  {editingIndex === null ? "Add Skill" : "Save changes"}
                 </button>
+                {editingIndex !== null && <button type="button" className="button secondary" onClick={cancelEdit}>Cancel</button>}
               </div>
               
               <ul className="output skills-list">
@@ -332,12 +371,16 @@ function Details() {
                     <div className="entry-text">
                       <strong>Experience:</strong> {item.experience} years
                     </div>
+                    <button type="button" className="details-edit" aria-label={`Edit skill ${item.skills}`} onClick={() => editEntry(index)} disabled={editingIndex !== null}>
+                      <Pencil size={14} aria-hidden="true" /> Edit
+                    </button>
                   </li>
                 ))}
               </ul>
             </div>
           )}
 
+          {entrySaved && <div className="alert alert-success" role="status">Data Saved Successfully !</div>}
           {error && <div className="alert alert-error">{error}</div>}
 
           <div className="button-row">
