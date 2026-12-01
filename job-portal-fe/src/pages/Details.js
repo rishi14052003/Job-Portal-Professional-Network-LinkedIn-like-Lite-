@@ -6,6 +6,7 @@ import { Building, User } from "lucide-react";
 import "../design/style.css";
 
 import api from '../utils/axiosInstance.js';
+import ExperienceInput, { MAX_EXPERIENCE_YEARS } from '../components/ExperienceInput.js';
 
 function Details() {
   const user = useSelector((state) => state.user);
@@ -128,6 +129,7 @@ function Details() {
   };
 
   const handleSkillAddOrSave = () => {
+    if (Number(experience) > MAX_EXPERIENCE_YEARS) return;
     if (!skills || experience === "") {
       setError("Please provide skills and experience");
       return;
@@ -302,14 +304,10 @@ function Details() {
                 />
               </div>
               <div className="form-group">
-                <label className="form-label">Experience (years)</label>
-                <input
-                  type="number"
-                  min="0"
-                  max="40"
-                  placeholder="Years of experience"
+                <ExperienceInput
+                  labelClassName="form-label"
                   value={experience}
-                  onChange={(e) => setExperience(e.target.value)}
+                  onChange={setExperience}
                   className="input"
                 />
               </div>
