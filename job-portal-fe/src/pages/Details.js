@@ -16,8 +16,8 @@ function Details() {
     user.age !== undefined && user.age !== null ? String(user.age) : ""
   );
   const [role, setRole] = useState(user.role || "");
-  const [companyName, setCompanyName] = useState(user.companyName || "");
-  const [location, setLocation] = useState(user.location || "");
+  const [companyName, setCompanyName] = useState("");
+  const [location, setLocation] = useState("");
   const [skills, setSkills] = useState("");
   const [experience, setExperience] = useState("");
   const [companyList, setCompanyList] = useState(user.companies || []);
@@ -49,8 +49,8 @@ function Details() {
     }
     
     setAge(user.age !== undefined && user.age !== null ? String(user.age) : "");
-    setCompanyName(user.companyName || "");
-    setLocation(user.location || "");
+    setCompanyName(user.companies?.length ? "" : user.companyName || "");
+    setLocation(user.companies?.length ? "" : user.location || "");
   }, [user]);
 
   useEffect(() => {
@@ -74,37 +74,36 @@ function Details() {
       setError("Age must be between 18 and 65");
       return;
     }
-    if (
-      role === "company" &&
-      companyList.length === 0 &&
-      (!companyName || !location)
-    ) {
-      setError("Please add at least one company");
-      return;
+    let finalCompanyList = [];
+    if (role === "company") {
+      finalCompanyList = companyList;
+      const draft = { companyName: companyName.trim(), location: location.trim() };
+      if (draft.companyName || draft.location) {
+        if (!draft.companyName || !draft.location) {
+          setError("Please provide company name and location");
+          return;
+        }
+        finalCompanyList = [...companyList, draft];
+      }
+      if (!finalCompanyList.length) {
+        setError("Please add at least one company");
+        return;
+      }
     }
     if (role === "freelancer" && skillsList.length === 0) {
       setError("Please add at least one skill");
       return;
     }
 
-    const finalCompanyList =
-      role === "company"
-        ? companyList.length > 0
-          ? companyList
-          : [{ companyName, location }]
-        : [];
-
     const userDetails = {
       user_email: user.user_email,
       name: getFullName(firstName, lastName),
       age: ageNumber,
       role,
-      companyName:
-        role === "company" ? finalCompanyList[0]?.companyName || null : null,
-      location:
-        role === "company" ? finalCompanyList[0]?.location || null : null,
+      companyName: finalCompanyList[0]?.companyName || null,
+      location: finalCompanyList[0]?.location || null,
       skillsList: role === "freelancer" ? skillsList : [],
-      companies: role === "company" ? finalCompanyList : [],
+      companies: finalCompanyList,
     };
 
     try {
@@ -160,7 +159,7 @@ function Details() {
       return;
     }
     const entry = { companyName: companyName.trim(), location: location.trim() };
-    setCompanyList(prev => editingIndex === null ? [entry] : prev.map((item, i) => i === editingIndex ? entry : item));
+    setCompanyList(prev => editingIndex === null ? [...prev, entry] : prev.map((item, i) => i === editingIndex ? entry : item));
     setCompanyName("");
     setLocation("");
     finishEntry(true);
@@ -276,40 +275,38 @@ function Details() {
             <div className="form-section" onChange={() => setEntrySaved(false)}>
               <h2 className="section-title">Company Information</h2>
               
-              {(companyList.length === 0 || editingIndex !== null) && (
-                <>
-                  <div className="form-group">
-                    <label className="form-label">Company Name</label>
-                    <input
-                      type="text"
-                      placeholder="Enter company name"
-                      value={companyName}
-                      onChange={(e) => setCompanyName(e.target.value)}
-                      className="input"
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label className="form-label">Location</label>
-                    <input
-                      type="text"
-                      placeholder="Enter location"
-                      value={location}
-                      onChange={(e) => setLocation(e.target.value)}
-                      className="input"
-                    />
-                  </div>
-                  <div className="button-row">
-                    <button
-                      type="button"
-                      onClick={handleCompanyAddOrSave}
-                      className="button primary"
-                    >
-                      {editingIndex === null ? "Add Company" : "Save changes"}
-                    </button>
-                    {editingIndex !== null && <button type="button" className="button secondary" onClick={cancelEdit}>Cancel</button>}
-                  </div>
-                </>
-              )}
+              <div className="form-group">
+                <label htmlFor="details-company-name" className="form-label">Company Name</label>
+                <input
+                  type="text"
+                  id="details-company-name"
+                  placeholder="Enter company name"
+                  value={companyName}
+                  onChange={(e) => setCompanyName(e.target.value)}
+                  className="input"
+                />
+              </div>
+              <div className="form-group">
+                <label htmlFor="details-company-location" className="form-label">Location</label>
+                <input
+                  type="text"
+                  id="details-company-location"
+                  placeholder="Enter location"
+                  value={location}
+                  onChange={(e) => setLocation(e.target.value)}
+                  className="input"
+                />
+              </div>
+              <div className="button-row">
+                <button
+                  type="button"
+                  onClick={handleCompanyAddOrSave}
+                  className="button primary"
+                >
+                  {editingIndex === null ? "Add Company" : "Save changes"}
+                </button>
+                {editingIndex !== null && <button type="button" className="button secondary" onClick={cancelEdit}>Cancel</button>}
+              </div>
 
               <ul className="output company-list">
                 {companyList.map((item, index) => (
