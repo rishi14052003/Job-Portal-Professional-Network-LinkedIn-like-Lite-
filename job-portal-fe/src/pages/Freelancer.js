@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom"
 import { logout, updateDetails } from "../redux/userSlice.js"
 import { User, Edit2, Save, X, Briefcase, Award, Clock, LogOut } from 'lucide-react'
 import axiosInstance from "../utils/axiosInstance.js"
+import ExperienceInput, { MAX_EXPERIENCE_YEARS } from "../components/ExperienceInput.js"
 import "../design/style.css"
 
 function Freelancer() {
@@ -52,6 +53,7 @@ function Freelancer() {
   }
 
   const handleAddSkill = async () => {
+    if (Number(experience) > MAX_EXPERIENCE_YEARS) return
     if (!skills.trim() || !experience.trim()) {
       setError('Please provide both skill and experience')
       return
@@ -199,14 +201,11 @@ function Freelancer() {
                     />
                   </div>
                   <div className="form-group">
-                    <label className="info-label">Experience (years)</label>
-                    <input
-                      type="number"
+                    <ExperienceInput
+                      labelClassName="info-label"
                       value={experience}
-                      onChange={(e) => setExperience(e.target.value)}
+                      onChange={setExperience}
                       className="info-input"
-                      placeholder="Years of experience"
-                      min="0"
                     />
                   </div>
                 </div>
