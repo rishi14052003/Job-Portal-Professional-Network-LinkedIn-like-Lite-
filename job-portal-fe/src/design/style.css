@@ -27,6 +27,46 @@
     --radius-xl: 16px;
 }
 
+.details-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 9px;
+  border: 1px solid var(--linkedin-border-gray);
+  border-radius: var(--radius-md);
+  background: var(--background-primary);
+  color: var(--linkedin-blue);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.details-edit:hover:enabled { background: var(--linkedin-light-blue); }
+.details-edit:disabled { opacity: 0.55; cursor: default; }
+
+.experience-error-toast {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  z-index: 2000;
+  box-sizing: border-box;
+  max-width: calc(100vw - 32px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-left: 4px solid var(--linkedin-danger);
+  border-radius: var(--radius-md);
+  background: var(--background-primary);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-xl);
+}
+
+.experience-error-toast svg {
+  flex-shrink: 0;
+  color: var(--linkedin-danger);
+}
+
 .signin-page-wrapper {
   min-height: 100vh;
   display: flex;
