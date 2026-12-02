@@ -16,6 +16,7 @@ export async function deleteAccount(req, res) {
     await connection.execute('INSERT IGNORE INTO image_deletions(object_key) SELECT profile_photo_url FROM user_details WHERE user_id=? AND profile_photo_url IS NOT NULL',[req.user.id])
     await connection.execute('INSERT IGNORE INTO image_deletions(object_key) SELECT image_url FROM posts WHERE user_id=? AND image_url IS NOT NULL',[req.user.id])
     // MySQL skips child-table triggers during cascading deletes. Update social counters first.
+    await connection.execute('DELETE FROM reposts WHERE user_id=?', [req.user.id])
     await connection.execute('DELETE FROM post_likes WHERE user_id=?', [req.user.id])
     await connection.execute('DELETE child FROM post_comments child JOIN post_comments parent ON parent.id=child.parent_comment_id WHERE parent.user_id=?', [req.user.id])
     await connection.execute('DELETE FROM post_comments WHERE user_id=?', [req.user.id])

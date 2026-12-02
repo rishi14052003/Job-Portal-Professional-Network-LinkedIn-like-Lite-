@@ -294,9 +294,9 @@ CREATE TABLE IF NOT EXISTS connections (
 CREATE TABLE IF NOT EXISTS posts (
   id INT PRIMARY KEY AUTO_INCREMENT, user_id INT NOT NULL, content TEXT NOT NULL, image_url VARCHAR(500),
   visibility ENUM('public','connections') NOT NULL DEFAULT 'connections',
-  like_count INT NOT NULL DEFAULT 0, comment_count INT NOT NULL DEFAULT 0,
+  like_count INT NOT NULL DEFAULT 0, comment_count INT NOT NULL DEFAULT 0, repost_count INT NOT NULL DEFAULT 0,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  INDEX (created_at,id), INDEX (user_id,created_at,id),
+  FULLTEXT INDEX idx_content(content), INDEX (created_at,id), INDEX (user_id,created_at,id),
   FOREIGN KEY (user_id) REFERENCES user_login(id) ON DELETE CASCADE
 );
 CREATE TABLE IF NOT EXISTS post_likes (
@@ -310,7 +310,7 @@ CREATE TABLE IF NOT EXISTS reposts (
   FOREIGN KEY(user_id) REFERENCES user_login(id) ON DELETE CASCADE
 );
 CREATE TABLE IF NOT EXISTS post_comments (
-  id INT PRIMARY KEY AUTO_INCREMENT, post_id INT NOT NULL, user_id INT NOT NULL, parent_comment_id INT,
+  id INT PRIMARY KEY AUTO_INCREMENT, post_id INT NOT NULL, user_id INT NOT NULL, parent_comment_id INT, like_count INT NOT NULL DEFAULT 0,
   content TEXT NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY(post_id) REFERENCES posts(id) ON DELETE CASCADE,
   FOREIGN KEY(user_id) REFERENCES user_login(id) ON DELETE CASCADE,
@@ -457,3 +457,10 @@ SELECT TABLE_NAME as 'Created Tables:', TABLE_COMMENT as 'Description'
 FROM information_schema.tables 
 WHERE table_schema = 'workaholic' 
 ORDER BY TABLE_NAME;
+
+DROP TRIGGER IF EXISTS increment_repost_count;
+CREATE TRIGGER increment_repost_count AFTER INSERT ON reposts FOR EACH ROW
+  UPDATE posts SET repost_count=repost_count+1 WHERE id=NEW.post_id;
+DROP TRIGGER IF EXISTS decrement_repost_count;
+CREATE TRIGGER decrement_repost_count AFTER DELETE ON reposts FOR EACH ROW
+  UPDATE posts SET repost_count=GREATEST(repost_count-1,0) WHERE id=OLD.post_id;
