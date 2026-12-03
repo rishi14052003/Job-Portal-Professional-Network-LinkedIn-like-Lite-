@@ -36,13 +36,6 @@ export async function transaction(run) {
     connection.release()
   }
 }
-export async function notify(conn, userId, actor, type, title, message, relatedId) {
-  if (userId !== actor)
-    await conn.execute(
-      'INSERT INTO notifications (user_id,notification_type,title,message,related_id) VALUES (?,?,?,?,?)',
-      [userId, type, title, message, relatedId]
-    )
-}
 export const pair = 'pair_low=LEAST(?,?) AND pair_high=GREATEST(?,?)'
 export async function relationship(conn, me, other, lock = false) {
   const [rows] = await conn.execute(

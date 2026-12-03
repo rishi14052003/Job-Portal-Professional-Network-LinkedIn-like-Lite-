@@ -1,5 +1,6 @@
-import { notify } from '../config/network.js'
+import { createNotification } from '../utils/notify.js'
 import db from '../config/db.js'
+import { transaction } from '../config/network.js'
 
 const jobTypes = ['full-time', 'part-time', 'contract', 'freelance', 'internship']
 const experienceLevels = ['entry', 'mid', 'senior', 'executive']
@@ -161,28 +162,24 @@ export async function respondToApplication(req, res) {
   const { action } = req.body
   if (!['accept', 'reject'].includes(action)) return res.status(400).json({ message: 'Invalid action' })
   const status = action === 'accept' ? 'accepted' : 'rejected'
-  const connection = await db.getConnection()
-  try {
-    await connection.beginTransaction()
-    const [rows] = await connection.execute(
+  const application = await transaction(async connection => {
+    const [[row]] = await connection.execute(
       'SELECT a.id, a.status, u.id AS applicantId, j.title FROM job_applications a JOIN jobs j ON j.id = a.job_id JOIN user_login u ON u.user_email=a.user_email WHERE a.id = ? AND j.company_id = ? FOR UPDATE',
       [req.params.applicationId, req.user.id])
-    const application = rows[0]
-    if (!application || (!['pending', 'reviewing'].includes(application.status) && application.status !== status)) {
-      await connection.rollback()
-      return application ? res.status(409).json({ message: 'Application status has already changed.' }) : res.status(404).json({ message: 'Application not found' })
+    if (row && ['pending', 'reviewing'].includes(row.status)) {
+      await connection.execute('UPDATE job_applications SET status = ? WHERE id = ?', [status, row.id])
     }
-    if (application.status !== status) {
-      await connection.execute('UPDATE job_applications SET status = ? WHERE id = ?', [status, application.id])
-      await notify(connection,application.applicantId,req.user.id,'application_update','Application ' + status,
-        `Your application for ${application.title} was ${status}.`,application.id)
+    return row
+  })
+  if (!application) return res.status(404).json({ message: 'Application not found' })
+  if (application.status !== status) {
+    if (!['pending', 'reviewing'].includes(application.status)) {
+      return res.status(409).json({ message: 'Application status has already changed.' })
     }
-    await connection.commit()
-    return res.json({ success: true, status, message: `Application ${status} successfully` })
-  } catch (error) {
-    await connection.rollback()
-    throw error
-  } finally { connection.release() }
+    await createNotification(application.applicantId, 'application_update', 'Application ' + status,
+      `Your application for ${application.title} was ${status}.`, application.id, req.user.id)
+  }
+  return res.json({ success: true, status, message: `Application ${status} successfully` })
 }
 
 export async function updateJob(req, res) {

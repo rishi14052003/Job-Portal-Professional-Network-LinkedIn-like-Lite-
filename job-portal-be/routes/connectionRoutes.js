@@ -1,7 +1,8 @@
 import { Router } from 'express'
 import { protect } from '../middleware/authMiddleware.js'
 import db from '../config/db.js'
-import { check, id, notify, relationship, transaction } from '../config/network.js'
+import { check, id, relationship, transaction } from '../config/network.js'
+import { createNotification } from '../utils/notify.js'
 
 const router = Router()
 router.use(protect)
@@ -70,24 +71,18 @@ for (const [action, status] of [
   ['reject', 'rejected']
 ]) {
   router.put('/:id/' + action, async (req, res) => {
-    await transaction(async (conn) => {
+    const requester = await transaction(async (conn) => {
       const [rows] = await conn.execute(
         "SELECT requester_id FROM connections WHERE id=? AND receiver_id=? AND status='pending' FOR UPDATE",
         [id(req.params.id), req.user.id]
       )
       check(rows.length, 'Pending invitation not found.', 404)
       await conn.execute('UPDATE connections SET status=? WHERE id=?', [status, req.params.id])
-      if (status === 'accepted')
-        await notify(
-          conn,
-          rows[0].requester_id,
-          req.user.id,
-          'connection',
-          'Connection accepted',
-          'Your invitation was accepted.',
-          req.params.id
-        )
+      return rows[0].requester_id
     })
+    if (status === 'accepted') {
+      await createNotification(requester, 'connection', 'Connection accepted', 'Your invitation was accepted.', req.params.id, req.user.id)
+    }
     res.sendStatus(204)
   })
 }
