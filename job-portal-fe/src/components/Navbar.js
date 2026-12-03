@@ -49,7 +49,7 @@ export default function Navbar() {
             <Search className="search-icon" size={20} />
             <input
               type="text"
-              name="q" minLength={2} required aria-label="Search for jobs, companies or people"
+              name="q" minLength={2} maxLength={100} required aria-label="Search for jobs, companies or people"
               placeholder="Search for jobs, companies or people"
               className="search-input"
             />

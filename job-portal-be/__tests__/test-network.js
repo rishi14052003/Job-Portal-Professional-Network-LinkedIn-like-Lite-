@@ -190,7 +190,14 @@ test('members share profiles, private posts and conversations within their netwo
   assert.equal(feed[0].comment_count, 2)
   assert.ok(!(await request(c, 'GET', '/posts/feed', 200)).posts.some((p) => p.id === post.id))
   assert.equal(feed[0].repost_count, 1)
-  await request(b, 'DELETE', path + '/like', 204)
+  assert.deepEqual(await request(b, 'DELETE', path + '/like', 200), {
+    success: true,
+    message: 'Like removed.'
+  })
+  assert.deepEqual(await request(b, 'DELETE', path + '/like', 404), {
+    success: false,
+    message: 'You have not liked this post.'
+  })
   await request(b, 'DELETE', path + '/repost', 204)
   const after = (await request(b, 'GET', '/posts/feed?limit=1', 200)).posts[0]
   assert.equal(after.repost_count, 0)
@@ -203,7 +210,9 @@ test('members share profiles, private posts and conversations within their netwo
   assert.equal((await request(a, 'PUT', inbox + '/read-all', 200)).updated, 1)
   assert.equal((await request(a, 'PUT', inbox + '/read-all', 200)).updated, 0)
   assert.equal((await request(a, 'GET', '/notifications/unread-count', 200)).unread, 0)
-  assert.ok((await request(b, 'GET', '/search?q=Interface', 200)).users.some((p) => p.userId === a.id))
+  assert.ok(
+    (await request(b, 'GET', '/search?q=Interface', 200)).users.results.some((p) => p.userId === a.id)
+  )
   await request(a, 'POST', '/messages/conversations', 403, { userId: c.id })
   const thread = (await request(a, 'POST', '/messages/conversations', 200, { userId: b.id })).conversationId
   assert.equal(
@@ -263,4 +272,118 @@ test('members share profiles, private posts and conversations within their netwo
   await request(b, 'DELETE', '/connections/' + link, 204)
   await request(b, 'POST', '/messages/conversations/' + thread, 403, { content: 'Hello' })
   await request(b, 'GET', path + '/comments', 404)
+  await t.test('search finds members and jobs with filters, totals and prefix suggestions', async () => {
+    const get = (path, status = 200) => request(b, 'GET', '/search' + path, status)
+    await request(null, 'GET', '/search?q=react', 401)
+    for (const q of ['', 'a', 'x'.repeat(101)]) await get('/users?q=' + q, 400)
+    assert.equal((await get('/users?q=a', 400)).message, 'Search query must be at least 2 characters.')
+    for (const filter of [
+      'job_type=invalid',
+      'experience_level=invalid',
+      'remote=maybe',
+      'page=0',
+      'limit=-1'
+    ])
+      await get('/jobs?q=react&' + filter, 400)
+    await get('/users?q=jo&role=admin', 400)
+    await get('/suggestions?q=r&type=bad', 400)
+    await db.execute("UPDATE user_details SET name='John Example',location='Pune' WHERE user_id=?", [a.id])
+    await db.execute('UPDATE freelancer_details SET skills_json=? WHERE user_id=?', [
+      JSON.stringify([{ skills: 'React', experience: 2 }]),
+      a.id
+    ])
+    const jobs = []
+    for (let i = 0; i < 7; i++) {
+      const profile = await member()
+      await db.execute(
+        "UPDATE user_details SET name=?,role='company',company_name='Test company' WHERE user_id=?",
+        ['React studio ' + i, profile.id]
+      )
+      const [job] = await db.execute(
+        `INSERT INTO jobs(company_id,title,description,location,job_type,experience_level,remote_work)
+        VALUES (?,?,'Develop React applications','Pune',?,?,?)`,
+        [
+          profile.id,
+          'React engineer ' + i,
+          i % 2 ? 'contract' : 'full-time',
+          i % 2 ? 'senior' : 'mid',
+          i % 2 ? 0 : 1
+        ]
+      )
+      jobs.push(job.insertId)
+    }
+    await db.execute("UPDATE jobs SET status='closed' WHERE id=?", [jobs[6]])
+    await db.execute(
+      'INSERT INTO saved_jobs(job_id,user_email) SELECT ?,user_email FROM user_login WHERE id=?',
+      [jobs[0], b.id]
+    )
+    await db.execute(
+      'INSERT INTO job_applications(job_id,user_email) SELECT ?,user_email FROM user_login WHERE id=?',
+      [jobs[0], b.id]
+    )
+    assert.ok((await get('/users?q=jo')).users.some((u) => u.id === a.id))
+    const members = await get('/users?q=john&role=freelancer&location=pune')
+    assert.ok(members.users.some((u) => u.id === a.id))
+    assert.ok(
+      members.users.every((u) => u.role === 'freelancer' && u.location.toLowerCase().includes('pune'))
+    )
+    assert.ok(!(await get('/users?q=me')).users.some((u) => u.id === b.id))
+    const skilled = await get('/users?q=react&role=freelancer')
+    assert.ok(skilled.users.some((u) => u.id === a.id))
+    for (const q of ['%25react%25', 're_act', 're%5Cact'])
+      assert.deepEqual((await get('/users?q=' + q + '&role=freelancer')).users, skilled.users)
+    assert.ok(!(await get('/users?q=System%20Administrator')).users.some(u => u.role === 'admin'))
+    const noPeople = await get('/users?q=zznomatchfixture')
+    assert.deepEqual([noPeople.success, noPeople.users, noPeople.total], [true, [], 0])
+    for (let i = 0; i < 22; i++) {
+      await db.execute("INSERT INTO jobs(company_id,title,description,location) VALUES (?,?,'Fixture','Pune')",
+        [a.id, 'Pagingsample ' + i])
+    }
+    const defaultPage = await get('/jobs?q=pagingsample')
+    const limited = await get('/jobs?q=pagingsample&limit=500')
+    assert.equal(defaultPage.jobs.length, 10)
+    assert.equal(limited.jobs.length, 20)
+    assert.equal(limited.totalPages, 2)
+    const global = await get('?q=react')
+    assert.equal(global.users.results.length, 5)
+    assert.equal(global.jobs.results.length, 5)
+    assert.equal(global.users.total, (await get('/users?q=react')).totalResults)
+    assert.equal(global.jobs.total, (await get('/jobs?q=react')).totalResults)
+    const short = await get('/jobs?q=re')
+    assert.ok(short.jobs.some((j) => j.id === jobs[0]))
+    assert.ok(short.jobs.every((j) => j.title.toLowerCase().includes('re')))
+    const full = await get('/jobs?q=react&job_type=full-time&experience_level=mid&remote=true&location=pune')
+    assert.ok(
+      full.jobs.length &&
+        full.jobs.every((j) => j.remote_work && j.job_type === 'full-time' && j.experience_level === 'mid')
+    )
+    assert.ok(full.jobs.every((j, i) => !i || j.relevance <= full.jobs[i - 1].relevance))
+    const saved = full.jobs.find((j) => j.id === jobs[0])
+    assert.equal(saved.isSaved, true)
+    assert.equal(saved.application_count, 1)
+    assert.ok(full.jobs.some((j) => j.isSaved === false))
+    assert.ok(!full.jobs.some((j) => j.id === jobs[6]))
+    for (const [value, expected] of [
+      ['1', 1],
+      ['false', 0],
+      ['0', 0]
+    ]) {
+      const list = await get('/jobs?q=react&remote=' + value)
+      assert.equal(list.filters.remote, expected)
+      assert.ok(list.jobs.length && list.jobs.every((j) => j.remote_work === expected))
+    }
+    const second = await get('/jobs?q=react&page=2&limit=1')
+    assert.equal(second.currentPage, 2)
+    assert.equal(second.totalPages, second.totalResults)
+    assert.equal(second.jobs.length, 1)
+    const empty = await get('/jobs?q=zznomatchfixture')
+    assert.deepEqual([empty.success, empty.jobs, empty.totalResults, empty.totalPages], [true, [], 0, 0])
+    const hints = (await get('/suggestions?q=r')).suggestions
+    assert.equal(hints.users.length, 5)
+    assert.equal(hints.jobs.length, 5)
+    assert.ok(hints.users.every((u) => u.name.toLowerCase().startsWith('r')))
+    const onlyJobs = (await get('/suggestions?q=re&type=jobs')).suggestions
+    assert.deepEqual(onlyJobs.users, [])
+    assert.ok(onlyJobs.jobs.every((j) => j.title.toLowerCase().startsWith('re')))
+  })
 })

@@ -139,7 +139,11 @@ export function reaction(kind, remove = false) {
     const me = req.user.id,
       postId = id(req.params.postId)
     if (remove) {
-      await db.execute(reactionSql[kind][1], [postId, me])
+      const [result] = await db.execute(reactionSql[kind][1], [postId, me])
+      if (kind === 'like') {
+        if (!result.affectedRows) return res.status(404).json({ success: false, message: 'You have not liked this post.' })
+        return res.status(200).json({ success: true, message: 'Like removed.' })
+      }
     } else {
       const post = await transaction(async (conn) => {
         const target = await accessible(conn, me, postId, true)
