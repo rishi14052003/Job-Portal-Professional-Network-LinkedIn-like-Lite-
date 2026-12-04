@@ -5,33 +5,49 @@ import { stageImage, useAction, useResource } from '../utils/network.js'
 
 function Comments({ postId, changed }) {
   const url = '/posts/' + postId + '/comments'
-  const { data, error, reload } = useResource(url)
+  const [page, setPage] = useState(1)
+  const { data, error, reload } = useResource(url + '?page=' + page)
   const [reply, setReply] = useState(null)
   const action = useAction()
+  function renderComment(c) {
+    return (
+      <article key={c.id} className={c.parent_comment_id ? 'reply' : ''}>
+        {c.author.profilePhotoUrl && (
+          <img className="member-photo small" alt="" src={c.author.profilePhotoUrl} />
+        )}
+        <Link to={'/people/' + c.author.id}>{c.author.name}</Link>
+        <p>{c.content}</p>
+        {!c.parent_comment_id && <button onClick={() => setReply(c)}>Reply</button>}
+        {c.canDelete && (
+          <button
+            disabled={action.busy}
+            onClick={() =>
+              action.run(async () => {
+                await api.delete(url + '/' + c.id)
+                if (reply?.id === c.id) setReply(null)
+                if (page > 1 && !c.parent_comment_id && data.comments.length === 1) setPage(page - 1)
+                else reload()
+                changed()
+              })
+            }
+          >
+            Delete comment
+          </button>
+        )}
+        {c.replies?.map(renderComment)}
+      </article>
+    )
+  }
+  function changePage(next) {
+    setReply(null)
+    setPage(next)
+  }
   return (
     <section>
       <h3>Comments</h3>
-      {data?.comments.map((c) => (
-        <article key={c.id} className={c.parent_comment_id ? 'reply' : ''}>
-          <Link to={'/people/' + c.user_id}>{c.authorName}</Link>
-          <p>{c.content}</p>
-          {!c.parent_comment_id && <button onClick={() => setReply(c)}>Reply</button>}
-          {c.isOwner && (
-            <button
-              disabled={action.busy}
-              onClick={() =>
-                action.run(async () => {
-                  await api.delete(url + '/' + c.id)
-                  reload()
-                  changed()
-                })
-              }
-            >
-              Delete comment
-            </button>
-          )}
-        </article>
-      ))}
+      {data?.comments.map(renderComment)}
+      {page > 1 && <button onClick={() => changePage(page - 1)}>Previous comments</button>}
+      {data?.hasMore && <button onClick={() => changePage(page + 1)}>Next comments</button>}
       {reply && (
         <p>
           Reply to {reply.authorName} <button onClick={() => setReply(null)}>Cancel reply</button>
@@ -52,7 +68,7 @@ function Comments({ postId, changed }) {
       >
         <label>
           Comment
-          <textarea name="content" required maxLength={3000} />
+          <textarea name="content" required maxLength={500} />
         </label>
         <button disabled={action.busy}>Add comment</button>
       </form>
@@ -69,7 +85,8 @@ function Editor({ post, save, cancel }) {
         const form = e.currentTarget,
           fields = new FormData(form)
         run(async () => {
-          const body = { content: fields.get('content'), visibility: fields.get('visibility') }
+          const body = { content: fields.get('content') }
+          if (!post) body.visibility = fields.get('visibility')
           if (fields.get('image')?.size)
             body.imageKey = await stageImage(fields.get('image'), '/posts/image/upload-url')
           if (post) await api.put('/posts/' + post.id, body)
@@ -83,13 +100,15 @@ function Editor({ post, save, cancel }) {
         {post ? 'Edit post' : 'Share a post'}
         <textarea name="content" required maxLength={3000} defaultValue={post?.content} />
       </label>
-      <label>
-        Audience
-        <select name="visibility" defaultValue={post?.visibility || 'connections'}>
-          <option value="connections">Connections</option>
-          <option value="public">Public</option>
-        </select>
-      </label>
+      {!post && (
+        <label>
+          Audience
+          <select name="visibility" defaultValue={post?.visibility || 'connections'}>
+            <option value="connections">Connections</option>
+            <option value="public">Public</option>
+          </select>
+        </label>
+      )}
       {!post && (
         <label>
           Image
@@ -137,12 +156,16 @@ function Post({ post, changed }) {
       )}
       {post.image_url && <img className="post-image" alt="Post attachment" src={post.image_url} />}
       <div className="social-actions">
-        <button disabled={busy} aria-pressed={!!post.isLiked} onClick={() => toggle('like', post.isLiked)}>
+        <button
+          disabled={busy || (post.isOwner && !post.isLiked)}
+          aria-pressed={!!post.isLiked}
+          onClick={() => toggle('like', post.isLiked)}
+        >
           {post.isLiked ? 'Unlike' : 'Like'} ({post.like_count})
         </button>
         <button onClick={() => setExpanded(!expanded)}>Comments ({post.comment_count})</button>
         <button
-          disabled={busy}
+          disabled={busy || (post.isOwner && !post.isReposted)}
           aria-pressed={!!post.isReposted}
           onClick={() => toggle('repost', post.isReposted)}
         >
