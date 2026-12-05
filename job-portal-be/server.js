@@ -6,9 +6,11 @@ import jobRoutes from './routes/jobRoutes.js'
 
 dotenv.config()
 const app = express()
+if (process.env.TRUSTED_PROXY_CIDRS) app.set('trust proxy', process.env.TRUSTED_PROXY_CIDRS)
+const developmentOrigin = process.env.NODE_ENV === 'production' ? undefined : 'http://localhost:3000'
+const frontendUrl = process.env.FRONTEND_URL || developmentOrigin
 app.use(cors({
-  origin: true, // Allow all origins for development
-  credentials: true,
+  origin: frontendUrl ? [new URL(frontendUrl).origin] : false,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With']
 }))

@@ -181,6 +181,10 @@ PORT=5000
 NODE_ENV=development
 ```
 
+Set `FRONTEND_URL` on the API to enable browser access from your frontend's exact origin. In production, leaving it unset allows only same-origin browser reads. Local development defaults to `http://localhost:3000`.
+
+Login and registration each allow 10 requests per client IP per 15 minutes per API process. Behind a reverse proxy, set `TRUSTED_PROXY_CIDRS` to the comma-separated addresses or CIDR ranges of the proxies you control so Express can identify the client IP. Leave it unset for direct connections.
+
 #### Frontend (.env)
 ```env
 # Leave empty for local development or a deployment serving /api on the same origin.

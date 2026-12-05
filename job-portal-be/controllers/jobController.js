@@ -19,8 +19,12 @@ export const createJob = async (req, res, next) => {
 
 export const getAllJobs = async (req, res, next) => {
   try {
-    let page = Number(req.query.page) || 1;
-    const limit = Number(req.query.limit) || 10;
+    let page = Number(req.query.page ?? 1);
+    const requestedLimit = Number(req.query.limit ?? 10);
+    if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(requestedLimit) || requestedLimit < 1) {
+      return res.status(400).json({ message: 'Page and limit must be positive integers.' });
+    }
+    const limit = Math.min(requestedLimit, 50);
     if (req.query.jobId !== undefined) {
       const id = Number(req.query.jobId);
       if (!Number.isSafeInteger(id) || id < 1) {
@@ -35,16 +39,20 @@ export const getAllJobs = async (req, res, next) => {
 
     if (req.query.jobId !== undefined) page = Math.min(page, totalPages || 1);
     const offset = (page - 1) * limit;
+    if (!Number.isSafeInteger(offset)) {
+      return res.status(400).json({ message: 'Page is too large.' });
+    }
 
     const query = `
       SELECT jp.id, jp.title, jp.description, jp.location, UNIX_TIMESTAMP(jp.created_at) * 1000 AS postedAt, jp.company_id, ud.company_name AS companyName
       FROM jobs jp
       LEFT JOIN user_details ud ON jp.company_id = ud.user_id
       ORDER BY jp.created_at ASC, jp.id ASC
-      LIMIT ${limit} OFFSET ${offset};
+      LIMIT ? OFFSET ?;
     `;
 
-    const [jobs] = await db.query(query); 
+    // mysql2 encodes JS numbers as DOUBLE. Bind decimal strings for MySQL's integer-only LIMIT and OFFSET.
+    const [jobs] = await db.execute(query, [String(limit), String(offset)]);
 
     res.status(200).json({
       currentPage: page,
