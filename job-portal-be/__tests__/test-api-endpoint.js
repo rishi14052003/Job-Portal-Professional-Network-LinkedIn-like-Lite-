@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import test from 'node:test'
 import express from 'express'
-import users from './routes/userRoutes.js'
-import jobs from './routes/jobRoutes.js'
+import users from '../routes/userRoutes.js'
+import jobs from '../routes/jobRoutes.js'
 
 test('private routes require a signed-in account', async t => {
   const app = express()

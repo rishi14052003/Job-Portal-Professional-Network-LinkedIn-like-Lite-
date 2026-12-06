@@ -25,7 +25,7 @@ Workaholic isn't just another job board - it's a comprehensive professional netw
 ## ✨ Key Features
 
 ### 👥 For Professionals & Freelancers
-- **🎨 Smart Profile Management**: Showcase your skills, experience, and portfolio
+- **🎨 Smart Profile Management**: Showcase your skills, experience and portfolio
 - **🔍 Intelligent Job Discovery**: Find opportunities that match your expertise
 - **⚡ Seamless Applications**: Apply to jobs with just a few clicks
 - **📊 Application Tracking**: Monitor your application status in real-time
@@ -324,7 +324,6 @@ CREATE TABLE IF NOT EXISTS jobs (
     experience_level ENUM('entry', 'mid', 'senior', 'executive') DEFAULT 'mid',
     remote_work TINYINT(1) DEFAULT 0,
     status ENUM('active', 'closed', 'draft') DEFAULT 'active',
-    application_count INT DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     INDEX idx_company_id (company_id),
@@ -470,8 +469,8 @@ Additional composite indexes in the installation script:
 | --- | --- |
 | View `active_jobs_with_company` | Active postings with company industry, size and type, ordered by posting date descending. |
 | View `user_applications_detail` | Applications joined to their job title, company, location, salary range and job type, ordered by application date descending. |
-| Trigger `update_application_count` | Increments the job's application count after an application is inserted. |
-| Trigger `decrease_application_count` | Decrements the count when an application's status changes to withdrawn, with zero as the minimum. |
+
+The company dashboard and active jobs view count application rows directly. After deploying the updated API to all instances, apply [the application count migration](migrations/2026-12-06-derive-application-count.sql) to the existing application database. It updates the view before removing the obsolete triggers and cached column. Fresh installs use the updated schema directly.
 
 ## 🎯 API Endpoints
 
@@ -560,7 +559,7 @@ ISC License
 
 Copyright (c) 2024 Workaholic Team
 
-Permission to use, copy, modify, and/or distribute this software for any purpose
+Permission to use, copy, modify and/or distribute this software for any purpose
 with or without fee is hereby granted, provided that the above copyright notice
 and this permission notice appear in all copies.
 ```

@@ -1,5 +1,6 @@
+import { pathToFileURL } from 'node:url';
 // Test Database Connection
-// Run this with: node test-db-connection.js
+// Run this with: node scripts/test-db-connection.js
 
 import mysql from 'mysql2/promise';
 import dotenv from 'dotenv';
@@ -11,6 +12,7 @@ const testConnection = async () => {
   // Configuration from .env
   const config = {
     host: process.env.DB_HOST || 'localhost',
+    port: Number(process.env.DB_PORT || 3306),
     user: process.env.DB_USER || 'root',
     password: process.env.DB_PASS || 'root',
     database: process.env.DB_NAME || 'workaholic'
@@ -29,6 +31,7 @@ const testConnection = async () => {
     console.log('🔌 Connecting to MySQL server...');
     connection = await mysql.createConnection({
       host: config.host,
+      port: config.port,
       user: config.user,
       password: config.password
     });
@@ -142,4 +145,6 @@ const testConnection = async () => {
 };
 
 // Run the test
-testConnection().catch(console.error);
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  testConnection().catch(console.error);
+}

@@ -1,11 +1,13 @@
-import db from './config/db.js';
+import { pathToFileURL } from 'node:url';
+import { randomUUID } from 'node:crypto';
+import db from '../config/db.js';
 
 async function testUserUpdate() {
   try {
     console.log('Testing user details update...');
     
     // Simulate the exact data that frontend sends
-    const testUserEmail = 'test@example.com';
+    const testUserEmail = randomUUID() + '@example.test';
     const testUserData = {
       user_email: testUserEmail,
       name: 'Test User',
@@ -78,4 +80,6 @@ async function testUserUpdate() {
   }
 }
 
-testUserUpdate();
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  testUserUpdate();
+}

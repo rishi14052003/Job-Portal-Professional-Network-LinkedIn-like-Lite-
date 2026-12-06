@@ -192,7 +192,7 @@ export default function FreelancerPage({ selectedJobId }) {
 			<WorkspaceIdentity user={user}>
 				<dl className="fl-stats">
 					<div><dt>Skills on profile</dt><dd>{user.skillsList?.length || 0}</dd></div>
-					<div><dt>Applications</dt><dd>{applicationsState === 'ready' ? applications.length : '—'}</dd></div>
+					<div><dt>Applications</dt><dd>{applicationsState === 'ready' ? applications.length : '-'}</dd></div>
 				</dl>
 			</WorkspaceIdentity>
 			<section className="fl-main" aria-labelledby="jobs-heading" data-enter>

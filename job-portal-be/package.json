@@ -5,9 +5,13 @@
   "main": "server.js",
   "scripts": {
     "dev": "nodemon server.js",
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test __tests__/test-api-endpoint.js",
+    "test:integration": "node --test __tests__/test-complete-flow.js",
+    "db:debug": "node scripts/debug-db.js"
   },
   "keywords": [],
+  "files": ["server.js", "config/", "controllers/", "middleware/", "routes/"],
   "author": "",
   "license": "ISC",
   "type": "module",
@@ -17,6 +21,7 @@
     "dotenv": "^17.2.3",
     "express": "^5.1.0",
     "express-rate-limit": "^8.7.5",
+    "helmet": "^8.3.0",
     "jsonwebtoken": "^9.0.2",
     "mysql2": "^3.15.3",
     "nodemailer": "^10.6.2"

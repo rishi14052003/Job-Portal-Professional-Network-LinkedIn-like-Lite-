@@ -36,7 +36,7 @@ export default function Navbar() {
             <Search className="search-icon" size={20} />
             <input
               type="text"
-              placeholder="Search for jobs, companies, or people"
+              placeholder="Search for jobs, companies or people"
               className="search-input"
             />
           </div>

@@ -48,7 +48,7 @@ export default function CompanyPage({ selectedJobId }) {
     if (busy) return;
     const values = { title: draft.title.trim(), location: draft.location.trim(), description: draft.description.trim() };
     if (!values.title || !values.location || !values.description) {
-      setError('Enter a job title, location, and description.');
+      setError('Enter a job title, location and description.');
       return;
     }
     setBusy(true);
@@ -97,9 +97,9 @@ export default function CompanyPage({ selectedJobId }) {
     <div ref={root} className="fl-workspace co-workspace">
       <WorkspaceIdentity user={user}>
         <dl className="fl-stats">
-          <div><dt>Job postings</dt><dd>{ready ? jobs.length : '—'}</dd></div>
-          <div><dt>Applications</dt><dd>{ready ? jobs.reduce((n, j) => n + Number(j.applicantCount), 0) : '—'}</dd></div>
-          <div><dt>Pending review</dt><dd>{ready ? jobs.reduce((n, j) => n + Number(j.pendingCount), 0) : '—'}</dd></div>
+          <div><dt>Job postings</dt><dd>{ready ? jobs.length : '-'}</dd></div>
+          <div><dt>Applications</dt><dd>{ready ? jobs.reduce((n, j) => n + Number(j.applicantCount), 0) : '-'}</dd></div>
+          <div><dt>Pending review</dt><dd>{ready ? jobs.reduce((n, j) => n + Number(j.pendingCount), 0) : '-'}</dd></div>
         </dl>
       </WorkspaceIdentity>
       <div className="fl-main" data-enter>
@@ -119,7 +119,7 @@ export default function CompanyPage({ selectedJobId }) {
               </div>
               <label htmlFor="job-description">Job description</label>
               <textarea id="job-description" rows={5} {...field('description')} />
-              <details><summary>Job posting tips</summary><p>Describe the responsibilities, required skills, experience, and salary range when available.</p></details>
+              <details><summary>Job posting tips</summary><p>Describe the responsibilities, required skills, experience and salary range when available.</p></details>
               <div className="fl-controls">
                 <button className="fl-button" type="submit">{busy ? 'Saving…' : editingId === null ? 'Publish job' : 'Save changes'}</button>
                 <button className="fl-button quiet" type="button" onClick={() => { setComposing(false); setError(''); }}>Cancel</button>

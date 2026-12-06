@@ -102,7 +102,6 @@ CREATE TABLE IF NOT EXISTS jobs (
     experience_level ENUM('entry', 'mid', 'senior', 'executive') DEFAULT 'mid',
     remote_work TINYINT(1) DEFAULT 0,
     status ENUM('active', 'closed', 'draft') DEFAULT 'active',
-    application_count INT DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     
@@ -260,7 +259,7 @@ SELECT
     j.salary_range,
     j.experience_level,
     j.remote_work,
-    j.application_count,
+    (SELECT COUNT(*) FROM job_applications a WHERE a.job_id = j.id AND a.status <> 'withdrawn') AS application_count,
     j.created_at,
     c.industry,
     c.company_size,
@@ -307,36 +306,6 @@ INSERT IGNORE INTO user_details (user_id, name, role, details_completed) VALUES
 CREATE INDEX idx_jobs_location_type ON jobs(location, job_type, status);
 CREATE INDEX idx_applications_status_date ON job_applications(status, applied_at);
 CREATE INDEX idx_messages_unread ON messages(receiver_email, is_read, sent_at);
-
--- =====================================================
--- TRIGGERS FOR DATA INTEGRITY
--- =====================================================
-
--- Trigger to update application count when new application is submitted
-DELIMITER //
-CREATE TRIGGER update_application_count
-    AFTER INSERT ON job_applications
-    FOR EACH ROW
-BEGIN
-    UPDATE jobs 
-    SET application_count = application_count + 1 
-    WHERE id = NEW.job_id;
-END//
-DELIMITER ;
-
--- Trigger to update application count when application is withdrawn
-DELIMITER //
-CREATE TRIGGER decrease_application_count
-    AFTER UPDATE ON job_applications
-    FOR EACH ROW
-BEGIN
-    IF OLD.status != 'withdrawn' AND NEW.status = 'withdrawn' THEN
-        UPDATE jobs 
-        SET application_count = GREATEST(application_count - 1, 0) 
-        WHERE id = NEW.job_id;
-    END IF;
-END//
-DELIMITER ;
 
 -- =====================================================
 -- SETUP COMPLETE

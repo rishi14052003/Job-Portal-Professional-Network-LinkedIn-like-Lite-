@@ -3,9 +3,9 @@ import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import test from 'node:test'
 import express from 'express'
-import users from './routes/userRoutes.js'
-import jobs from './routes/jobRoutes.js'
-import db from './config/db.js'
+import users from '../routes/userRoutes.js'
+import jobs from '../routes/jobRoutes.js'
+import db from '../config/db.js'
 
 test('work-email profiles and the hiring flow respect account ownership', async t => {
   const app = express()
@@ -58,6 +58,10 @@ test('work-email profiles and the hiring flow respect account ownership', async 
   await request('DELETE', `/jobs/${id}`, 404, colleague.token)
   await request('POST', '/jobs/create', 403, applicant.token, posting)
   await request('POST', '/jobs/apply', 201, applicant.token, { job_id: id })
+  await request('POST', '/jobs/apply', 201, otherApplicant.token, { job_id: id })
+  assert.equal((await request('GET', '/jobs/mine', 200, owner.token)).jobs[0].applicantCount, 2)
+  await request('DELETE', '/jobs/withdraw', 200, otherApplicant.token, { job_id: id })
+  assert.equal((await request('GET', '/jobs/mine', 200, owner.token)).jobs[0].applicantCount, 1)
   const applicants = await request('GET', `/jobs/${id}/applications`, 200, owner.token)
   assert.equal(applicants[0].user_email, applicant.email)
   await request('GET', `/jobs/${id}/applications`, 404, colleague.token)

@@ -61,7 +61,7 @@ export default function JobsDropdown({ user }) {
         <section id="navbar-jobs-panel" aria-label={label + " dropdown"} className="nav-jobs-panel" data-lenis-prevent>
           {!ready ? <Link className="nav-jobs-all" to="/details">Complete your profile to continue</Link> : company ? (
             <ul>
-              <li><Link to="/companypage"><strong>Manage postings</strong><small>View, edit, or publish a job</small></Link></li>
+              <li><Link to="/companypage"><strong>Manage postings</strong><small>View, edit or publish a job</small></Link></li>
               <li><Link to="/applicationpage"><strong>Review applications</strong><small>View applicants across your postings</small></Link></li>
             </ul>
           ) : <>

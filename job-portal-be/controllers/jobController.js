@@ -70,7 +70,7 @@ export const getAllJobs = async (req, res, next) => {
 export async function getCompanyJobs(req, res) {
     const [jobs] = await db.execute(
         `SELECT j.id, j.title, j.description, j.location, j.company_id, d.company_name AS companyName,
-          (SELECT COUNT(*) FROM job_applications a WHERE a.job_id = j.id) AS applicantCount,
+          (SELECT COUNT(*) FROM job_applications a WHERE a.job_id = j.id AND a.status <> 'withdrawn') AS applicantCount,
           (SELECT COUNT(*) FROM job_applications a WHERE a.job_id = j.id AND a.status = 'pending') AS pendingCount
          FROM jobs j LEFT JOIN user_details d ON d.user_id = j.company_id
          WHERE j.company_id = ? ORDER BY j.id DESC`, [req.user.id]
@@ -113,7 +113,6 @@ export const withdrawApplication = async (req, res, next) => {
             if (!existing.length) return res.status(404).json({ success: false, message: 'Application not found' })
             return res.status(409).json({ success: false, message: 'Only pending applications can be withdrawn.' })
         }
-        await connection.execute('UPDATE jobs SET application_count = GREATEST(application_count - 1, 0) WHERE id = ?', [job_id])
         await connection.commit()
         return res.status(200).json({ success: true, message: 'Application withdrawn successfully' })
     } catch (err) {

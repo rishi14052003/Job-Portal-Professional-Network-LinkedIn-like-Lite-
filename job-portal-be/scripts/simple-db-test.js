@@ -1,3 +1,4 @@
+import { pathToFileURL } from 'node:url';
 import mysql from 'mysql2/promise';
 import dotenv from 'dotenv';
 dotenv.config();
@@ -9,6 +10,7 @@ async function testDB() {
     // First connect without specifying database
     const connection = await mysql.createConnection({
       host: process.env.DB_HOST || 'localhost',
+      port: Number(process.env.DB_PORT || 3306),
       user: process.env.DB_USER || 'root',
       password: process.env.DB_PASS || 'root'
     });
@@ -43,4 +45,6 @@ async function testDB() {
   }
 }
 
-testDB();
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  testDB();
+}

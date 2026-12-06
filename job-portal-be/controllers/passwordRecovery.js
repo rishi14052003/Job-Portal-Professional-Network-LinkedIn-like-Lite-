@@ -49,7 +49,7 @@ export async function resetPassword(req, res) {
   const expired = () => res.status(410).json({ message: 'This link has expired or has already been used.' })
   if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) return expired()
   if (typeof password !== 'string' || password !== password.trim() || !/^(?=.*[A-Z]).{8,}$/.test(password) || Buffer.byteLength(password) > 72) {
-    return res.status(400).json({ message: 'Use 8 or more characters, an uppercase letter, no outer spaces, and at most 72 bytes.' })
+    return res.status(400).json({ message: 'Use 8 or more characters, an uppercase letter, no outer spaces and at most 72 bytes.' })
   }
   const hash = digest(token)
   const credential = await bcrypt.hash(password, 10)

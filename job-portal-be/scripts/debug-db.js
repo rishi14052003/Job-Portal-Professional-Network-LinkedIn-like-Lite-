@@ -1,4 +1,5 @@
-import db from './config/db.js';
+import { pathToFileURL } from 'node:url';
+import db from '../config/db.js';
 
 async function testDatabaseConnection() {
   try {
@@ -36,4 +37,6 @@ async function testDatabaseConnection() {
   }
 }
 
-testDatabaseConnection();
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  testDatabaseConnection();
+}
