@@ -13,6 +13,12 @@ export async function deleteAccount(req, res) {
       await connection.rollback()
       return res.status(403).json({ message: 'Incorrect password.' })
     }
+    await connection.execute('INSERT IGNORE INTO image_deletions(object_key) SELECT profile_photo_url FROM user_details WHERE user_id=? AND profile_photo_url IS NOT NULL',[req.user.id])
+    await connection.execute('INSERT IGNORE INTO image_deletions(object_key) SELECT image_url FROM posts WHERE user_id=? AND image_url IS NOT NULL',[req.user.id])
+    // MySQL skips child-table triggers during cascading deletes. Update social counters first.
+    await connection.execute('DELETE FROM post_likes WHERE user_id=?', [req.user.id])
+    await connection.execute('DELETE child FROM post_comments child JOIN post_comments parent ON parent.id=child.parent_comment_id WHERE parent.user_id=?', [req.user.id])
+    await connection.execute('DELETE FROM post_comments WHERE user_id=?', [req.user.id])
     // Foreign keys remove account data including posted jobs and their applications.
     await connection.execute('DELETE FROM user_login WHERE id = ?', [req.user.id])
     await connection.commit()

@@ -1,10 +1,16 @@
 import express from 'express'
 import db from './config/db.js'
 import { logger, logRequest } from './config/logger.js'
+import { purgeImages } from './config/storage.js'
+import { InputError } from './config/network.js'
 import helmet from 'helmet'
 import cors from 'cors'
 import dotenv from 'dotenv'
 import userRoutes from './routes/userRoutes.js'
+import connections from './routes/connectionRoutes.js'
+import posts from './routes/postRoutes.js'
+import search from './routes/searchRoutes.js'
+import { alerts,messages } from './routes/socialRoutes.js'
 import jobRoutes from './routes/jobRoutes.js'
 
 dotenv.config()
@@ -23,6 +29,18 @@ app.use(cors({
 app.use(express.json({ limit: '50kb' }))
 app.use('/api/users', userRoutes)
 app.use('/api/jobs', jobRoutes)
+app.use('/api/connections',connections)
+app.use('/api/posts',posts)
+app.use('/api/search',search)
+app.use('/api/notifications',alerts)
+app.use('/api/messages',messages)
+const imageCleanup = setInterval(() => purgeImages().catch(error => logger.error({ code: error.code }, 'Image cleanup failed')), 60000)
+imageCleanup.unref()
+const retention = setInterval(() => {
+  db.execute('DELETE FROM notifications WHERE is_read=1 AND created_at<CURRENT_TIMESTAMP-INTERVAL 90 DAY LIMIT 5000')
+    .catch(error => logger.error({code:error.code}, 'Notification cleanup failed'))
+}, 60 * 60 * 1000)
+retention.unref()
 app.get('/health', async (req, res) => {
   res.set('Cache-Control', 'no-store')
   try {
@@ -41,6 +59,7 @@ app.use((err, req, res, next) => {
   if (err.type === 'entity.parse.failed') {
     return res.status(400).json({ success: false, message: 'Invalid JSON request body.' })
   }
+  if (err instanceof InputError) return res.status(err.status).json({ success: false, message: err.message })
   req.log.error({ errorType: err.name, code: err.code, route: req.route?.path }, 'Request failed')
   if (['ECONNREFUSED', 'ETIMEDOUT', 'ENOTFOUND'].includes(err.code)) {
     return res.status(503).json({ success: false, message: 'The database is unavailable. Please try again later.' })

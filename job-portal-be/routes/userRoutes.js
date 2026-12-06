@@ -6,6 +6,9 @@ import { rateLimit } from 'express-rate-limit'
 import { forgotPassword, resetPassword } from '../controllers/passwordRecovery.js'
 
 import { messages, sendMessage, notifications, readNotification } from '../controllers/activity.js'
+import profileRoutes from './profileRoutes.js'
+import { listConnections } from './connectionRoutes.js'
+import { id } from '../config/network.js'
 import { deleteAccount } from '../controllers/account.js'
 import { endSession, refreshSession, requireSessionHeader } from '../controllers/sessions.js'
 
@@ -28,6 +31,8 @@ router.put('/notifications/:id/read', protect, readNotification)
 router.get('/messages', protect, messages)
 router.post('/messages', protect, authLimit(60), sendMessage)
 router.get('/profile', protect, getUserProfile)
+router.use(profileRoutes)
+router.get('/:userId/connections', protect, async (req,res) => res.json({ connections: await listConnections(id(req.params.userId),'accepted') }))
 router.get('/:email', protect, getUserByEmail)
 router.put('/update', protect, updateUserDetails)
 router.delete('/account', protect, authLimit(10), deleteAccount)

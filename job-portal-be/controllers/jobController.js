@@ -1,3 +1,4 @@
+import { notify } from '../config/network.js'
 import db from '../config/db.js'
 
 const jobTypes = ['full-time', 'part-time', 'contract', 'freelance', 'internship']
@@ -140,7 +141,7 @@ export const getCompanyApplicants = async (req, res, next) => {
             if (!owned.length) return res.status(404).json({ message: 'Job not found' })
         }
         const [applicants] = await db.execute(
-            `SELECT ja.id AS applicationId, j.id AS jobId, j.title AS jobTitle, ja.status, u.user_email, COALESCE(fd.name, ud.name) AS name, fd.skills_json AS skills, fd.experience
+            `SELECT ja.id AS applicationId, j.id AS jobId, j.title AS jobTitle, ja.status, u.id AS applicantId, u.user_email, COALESCE(fd.name, ud.name) AS name, fd.skills_json AS skills, fd.experience
             FROM job_applications ja
             JOIN user_login u ON ja.user_email = u.user_email
             LEFT JOIN freelancer_details fd ON u.id = fd.user_id
@@ -164,7 +165,7 @@ export async function respondToApplication(req, res) {
   try {
     await connection.beginTransaction()
     const [rows] = await connection.execute(
-      'SELECT a.id, a.status, a.user_email, j.title FROM job_applications a JOIN jobs j ON j.id = a.job_id WHERE a.id = ? AND j.company_id = ? FOR UPDATE',
+      'SELECT a.id, a.status, u.id AS applicantId, j.title FROM job_applications a JOIN jobs j ON j.id = a.job_id JOIN user_login u ON u.user_email=a.user_email WHERE a.id = ? AND j.company_id = ? FOR UPDATE',
       [req.params.applicationId, req.user.id])
     const application = rows[0]
     if (!application || (!['pending', 'reviewing'].includes(application.status) && application.status !== status)) {
@@ -173,9 +174,8 @@ export async function respondToApplication(req, res) {
     }
     if (application.status !== status) {
       await connection.execute('UPDATE job_applications SET status = ? WHERE id = ?', [status, application.id])
-      await connection.execute(
-        "INSERT INTO notifications (user_email, title, message, notification_type, related_id) VALUES (?, ?, ?, 'application_update', ?)",
-        [application.user_email, 'Application ' + status, `Your application for ${application.title} was ${status}.`, application.id])
+      await notify(connection,application.applicantId,req.user.id,'application_update','Application ' + status,
+        `Your application for ${application.title} was ${status}.`,application.id)
     }
     await connection.commit()
     return res.json({ success: true, status, message: `Application ${status} successfully` })
@@ -210,7 +210,7 @@ export const getApplicationsByFreelancer = async (req, res, next) => {
     try {
         const { user_email } = req.user
         const [applications] = await db.execute(
-            `SELECT ja.id AS applicationId, ja.status, ja.job_id, jp.title, jp.description, ud.company_name AS companyName, jp.location, jp.job_type, jp.salary_range, jp.experience_level, jp.remote_work, UNIX_TIMESTAMP(jp.created_at) * 1000 AS postedAt
+            `SELECT ja.id AS applicationId, ja.status, ja.job_id, jp.company_id, jp.title, jp.description, ud.company_name AS companyName, jp.location, jp.job_type, jp.salary_range, jp.experience_level, jp.remote_work, UNIX_TIMESTAMP(jp.created_at) * 1000 AS postedAt
             FROM job_applications ja
             JOIN jobs jp ON ja.job_id = jp.id
             LEFT JOIN user_details ud ON jp.company_id = ud.user_id

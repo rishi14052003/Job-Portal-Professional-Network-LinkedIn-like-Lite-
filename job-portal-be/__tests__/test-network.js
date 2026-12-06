@@ -1,0 +1,169 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { once } from 'node:events'
+import test from 'node:test'
+import express from 'express'
+import db from '../config/db.js'
+import { InputError } from '../config/network.js'
+import { signToken } from '../middleware/authMiddleware.js'
+import people from '../routes/userRoutes.js'
+import connections from '../routes/connectionRoutes.js'
+import posts from '../routes/postRoutes.js'
+import search from '../routes/searchRoutes.js'
+import { alerts, messages } from '../routes/socialRoutes.js'
+
+test('members share profiles, private posts and conversations within their network', async (t) => {
+  const app = express(),
+    accounts = []
+  app.use(express.json())
+  for (const [mount, router] of Object.entries({
+    users: people,
+    posts,
+    connections,
+    search,
+    messages,
+    notifications: alerts
+  }))
+    app.use('/' + mount, router)
+  app.use((err, req, res, next) =>
+    err instanceof InputError ? res.status(err.status).json({ message: err.message }) : next(err)
+  )
+  const server = app.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(async () => {
+    await new Promise((resolve) => server.close(resolve))
+    try {
+      for (const a of accounts) await db.execute('DELETE FROM user_login WHERE id=?', [a.id])
+    } finally {
+      await db.end()
+    }
+  })
+  async function member() {
+    const email = randomUUID() + '@example.test'
+    const [r] = await db.execute('INSERT INTO user_login(user_email,password) VALUES (?,?)', [
+      email,
+      'fixture'
+    ])
+    const a = { id: r.insertId, token: signToken(r.insertId) }
+    accounts.push(a)
+    await db.execute(
+      "INSERT INTO user_details(user_id,name,role,details_completed) VALUES (?,?,'freelancer',1)",
+      [a.id, 'Member ' + a.id]
+    )
+    await db.execute('INSERT INTO freelancer_details(user_id,skills_json) VALUES (?,?)', [
+      a.id,
+      JSON.stringify([{ skills: 'Design' }])
+    ])
+    return a
+  }
+  async function request(actor, method, path, status, body) {
+    const r = await fetch('http://127.0.0.1:' + server.address().port + path, {
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(actor ? { Authorization: 'Bearer ' + actor.token } : {})
+      },
+      body: JSON.stringify(body)
+    })
+    const text = await r.text()
+    assert.equal(r.status, status, method + ' ' + path + ' ' + text)
+    return r.headers.get('content-type')?.includes('application/json') ? JSON.parse(text) : null
+  }
+  const a = await member(),
+    b = await member(),
+    c = await member()
+  async function connect(from, to) {
+    await request(from, 'POST', '/connections/request/' + to.id, 201)
+    await request(to, 'POST', '/connections/request/' + from.id, 409)
+    const pending = (await request(to, 'GET', '/connections/pending', 200)).connections.find(
+      (r) => r.userId === from.id
+    )
+    await request(from, 'PUT', '/connections/' + pending.id + '/accept', 404)
+    await request(to, 'PUT', '/connections/' + pending.id + '/accept', 204)
+    return pending.id
+  }
+  await request(a, 'PUT', '/users/profile', 204, {
+    headline: 'Interface designer',
+    about: 'Work samples',
+    open_to_work: true
+  })
+  const me = await request(a, 'GET', '/users/profile/me', 200)
+  const pub = await request(null, 'GET', '/users/profile/' + a.id, 200)
+  assert.equal(pub.profileViews, me.profileViews + 1)
+  assert.equal(pub.user_email, undefined)
+  const exp = { company_name: 'Example', role: 'Designer', start_date: '2024-01-01' }
+  const job = await request(a, 'POST', '/users/experience', 201, exp)
+  await request(b, 'DELETE', '/users/experience/' + job.id, 404)
+  await request(a, 'PUT', '/users/experience/' + job.id, 400, { ...exp, end_date: '2023-01-01' })
+  await request(a, 'POST', '/users/education', 201, {
+    institution: 'Academy',
+    start_year: 2016,
+    end_year: 2020
+  })
+  await request(b, 'POST', '/users/' + a.id + '/endorse', 201, { skill: 'Design' })
+  await request(b, 'POST', '/users/' + a.id + '/endorse', 409, { skill: 'Design' })
+  assert.equal((await request(a, 'GET', '/users/profile/me', 200)).skills[0].count, 1)
+  const [listing] = await db.execute(
+    "INSERT INTO jobs(company_id,title,description,location,remote_work,job_type) VALUES (?,'Network fixture engineer','Build search','Pune',1,'contract')",
+    [a.id]
+  )
+  const found = await request(
+    b,
+    'GET',
+    '/search/jobs?q=engineer&location=Pune&remote=1&job_type=contract',
+    200
+  )
+  assert.ok(found.jobs.some((j) => j.id === listing.insertId))
+  const excluded = await request(b, 'GET', '/search/jobs?q=engineer&remote=0', 200)
+  assert.ok(excluded.jobs.every((j) => j.id !== listing.insertId))
+  const link = await connect(a, b)
+  await connect(b, c)
+  assert.ok(
+    (await request(a, 'GET', '/connections/suggestions', 200)).people.some(
+      (p) => p.userId === c.id && p.mutualConnections === 1
+    )
+  )
+  const post = await request(a, 'POST', '/posts', 201, { content: 'Private draft' })
+  const path = '/posts/' + post.id
+  await request(b, 'POST', path + '/like', 204)
+  await request(b, 'POST', path + '/like', 204)
+  await request(c, 'GET', path + '/comments', 404)
+  await request(c, 'PUT', path, 404, { content: 'Other' })
+  const comment = await request(b, 'POST', path + '/comments', 201, { content: 'Interesting' })
+  const reply = await request(a, 'POST', path + '/comments', 201, {
+    content: 'Thanks',
+    parent_comment_id: comment.id
+  })
+  await request(b, 'POST', path + '/comments', 400, { content: 'Too deep', parent_comment_id: reply.id })
+  await request(b, 'POST', path + '/repost', 204)
+  let feed = (await request(b, 'GET', '/posts/feed', 200)).posts
+  assert.equal(feed[0].like_count, 1)
+  assert.equal(feed[0].comment_count, 2)
+  assert.ok(!(await request(c, 'GET', '/posts/feed', 200)).posts.some((p) => p.id === post.id))
+  await request(b, 'DELETE', path + '/comments/' + comment.id, 204)
+  assert.equal((await request(b, 'GET', '/posts/feed', 200)).posts[0].comment_count, 0)
+  assert.ok((await request(a, 'GET', '/notifications/unread-count', 200)).unread >= 2)
+  await request(a, 'PUT', '/notifications/read-all', 204)
+  assert.equal((await request(a, 'GET', '/notifications/unread-count', 200)).unread, 0)
+  assert.ok((await request(b, 'GET', '/search?q=Interface', 200)).users.some((p) => p.userId === a.id))
+  await request(a, 'POST', '/messages/conversations', 403, { userId: c.id })
+  const thread = (await request(a, 'POST', '/messages/conversations', 200, { userId: b.id })).conversationId
+  assert.equal(
+    (await request(b, 'POST', '/messages/conversations', 200, { userId: a.id })).conversationId,
+    thread
+  )
+  await request(b, 'POST', '/messages/conversations/' + thread, 201, { content: 'Hello' })
+  await request(c, 'GET', '/messages/conversations/' + thread, 404)
+  assert.equal((await request(a, 'GET', '/messages/unread-count', 200)).unread, 1)
+  await request(a, 'PUT', '/messages/conversations/' + thread + '/read', 204)
+  assert.equal((await request(a, 'GET', '/messages/unread-count', 200)).unread, 0)
+  for (let n = 0; n < 21; n++)
+    await db.execute('INSERT INTO posts(user_id,content) VALUES (?,?)', [a.id, 'Cursor fixture ' + n])
+  const first = await request(b, 'GET', '/posts/feed', 200)
+  assert.equal(first.posts.length, 20)
+  const second = await request(b, 'GET', '/posts/feed?cursor=' + first.nextCursor, 200)
+  assert.ok(second.posts.length > 0 && second.posts.every((p) => first.posts.every((q) => q.id !== p.id)))
+  await request(b, 'DELETE', '/connections/' + link, 204)
+  await request(b, 'POST', '/messages/conversations/' + thread, 403, { content: 'Hello' })
+  await request(b, 'GET', path + '/comments', 404)
+})

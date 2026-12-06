@@ -5,6 +5,8 @@ import test from 'node:test'
 import express from 'express'
 import users from '../routes/userRoutes.js'
 import jobs from '../routes/jobRoutes.js'
+import { InputError } from '../config/network.js'
+import connections from '../routes/connectionRoutes.js'
 import db from '../config/db.js'
 
 test('work-email profiles and the hiring flow respect account ownership', async t => {
@@ -12,6 +14,8 @@ test('work-email profiles and the hiring flow respect account ownership', async 
   app.use(express.json())
   app.use('/users', users)
   app.use('/jobs', jobs)
+  app.use('/connections',connections)
+  app.use((err,req,res,next)=>err instanceof InputError ? res.status(err.status).json({message:err.message}) : next(err))
   const server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')
   const accounts = []
@@ -107,6 +111,11 @@ test('work-email profiles and the hiring flow respect account ownership', async 
   await request('PUT', `/users/notifications/${notifications[0].id}/read`, 204, applicant.token)
   const body = { applicationId: applicants[0].applicationId, message: 'Can we schedule an interview?' }
   await request('POST', '/users/messages', 404, colleague.token, body)
+  await request('POST', '/users/messages', 403, owner.token, body)
+  const profile = await request('GET','/users/profile/me',200,applicant.token)
+  await request('POST','/connections/request/'+profile.userId,201,owner.token)
+  const pending = await request('GET','/connections/pending',200,applicant.token)
+  await request('PUT','/connections/'+pending.connections[0].id+'/accept',204,applicant.token)
   await request('POST', '/users/messages', 201, owner.token, body)
   assert.equal((await request('GET', '/users/messages', 200, applicant.token)).messages[0].message, body.message)
   assert.equal((await request('GET', '/users/messages', 200, otherApplicant.token)).messages.length, 0)

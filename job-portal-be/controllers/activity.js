@@ -1,3 +1,5 @@
+import { openThread,writeMessage } from './conversations.js'
+import { transaction,check,id } from '../config/network.js'
 import db from '../config/db.js'
 
 // Each page can use the last row's id as the exclusive cursor for the next page.
@@ -36,13 +38,13 @@ export async function notifications(req, res) {
   const before = cursor(req)
   if (!before) return res.status(400).json({ message: 'Invalid page cursor.' })
   const [items] = await db.execute(
-    'SELECT id, title, message, related_id, is_read, created_at FROM notifications WHERE user_email = ? AND id < ? ORDER BY id DESC LIMIT 50',
-    [req.user.user_email, before])
+    'SELECT id, title, message, related_id, is_read, created_at FROM notifications WHERE user_id = ? AND id < ? ORDER BY id DESC LIMIT 20',
+    [req.user.id, before])
   res.json({ notifications: items })
 }
 
 export async function readNotification(req, res) {
-  const [result] = await db.execute('UPDATE notifications SET is_read = 1 WHERE id = ? AND user_email = ?', [req.params.id, req.user.user_email])
+  const [result] = await db.execute('UPDATE notifications SET is_read = 1 WHERE id = ? AND user_id = ?', [req.params.id, req.user.id])
   res.sendStatus(result.affectedRows ? 204 : 404)
 }
 
@@ -59,17 +61,14 @@ export async function messages(req, res) {
   res.json({ messages: items })
 }
 
-export async function sendMessage(req, res) {
-  const { applicationId, message } = req.body ?? {}
-  if (!Number.isSafeInteger(applicationId) || applicationId < 1 || typeof message !== 'string' || !message.trim() || message.length > 4000) {
-    return res.status(400).json({ message: 'Choose an application and provide a message of up to 4000 characters.' })
-  }
-  const [result] = await db.execute(
-    `INSERT INTO messages (sender_email, receiver_email, job_id, message)
-     SELECT ?, CASE WHEN j.company_id = ? THEN a.user_email ELSE owner.user_email END, j.id, ?
-     FROM job_applications a JOIN jobs j ON j.id = a.job_id JOIN user_login owner ON owner.id = j.company_id
-     WHERE a.id = ? AND (j.company_id = ? OR a.user_email = ?)`,
-    [req.user.user_email, req.user.id, message.trim(), applicationId, req.user.id, req.user.user_email])
-  if (!result.affectedRows) return res.sendStatus(404)
-  res.status(201).json({ id: result.insertId })
+export async function sendMessage(req,res) {
+  const result=await transaction(async conn=>{
+    const [rows]=await conn.execute(`SELECT a.job_id,IF(j.company_id=?,applicant.id,j.company_id) AS other FROM job_applications a
+      JOIN jobs j ON j.id=a.job_id JOIN user_login applicant ON applicant.user_email=a.user_email
+      WHERE a.id=? AND ? IN (j.company_id,applicant.id)`,[req.user.id,id(req.body.applicationId),req.user.id])
+    check(rows.length,'Application not found.',404)
+    const thread=await openThread(conn,req.user.id,rows[0].other)
+    return writeMessage(conn,thread,req.user.id,req.body.message,rows[0].job_id)
+  })
+  res.status(201).json({id:result})
 }
