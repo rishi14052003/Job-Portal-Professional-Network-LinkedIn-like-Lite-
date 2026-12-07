@@ -28,7 +28,7 @@ export default function Navbar() {
     if (!user.loggedIn) return;
     const controller=new AbortController();
     const refresh=()=>Promise.all(['/messages/unread-count','/notifications/unread-count'].map(url=>api.get(url,{signal:controller.signal})))
-      .then(results=>{if(!controller.signal.aborted)setCounts(results.map(r=>r.data.unread));}).catch(()=>{});
+      .then(results=>{if(!controller.signal.aborted)setCounts([results[0].data.unread, results[1].data.count]);}).catch(()=>{});
     refresh();
     const timer=setInterval(refresh,30000);
     window.addEventListener('network-change',refresh);

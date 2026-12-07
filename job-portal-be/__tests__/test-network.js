@@ -1,3 +1,4 @@
+import { purgeReadNotifications } from '../utils/notificationCleanup.js'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
@@ -10,7 +11,8 @@ import people from '../routes/userRoutes.js'
 import connections from '../routes/connectionRoutes.js'
 import posts from '../routes/postRoutes.js'
 import search from '../routes/searchRoutes.js'
-import { alerts, messages } from '../routes/socialRoutes.js'
+import alerts from '../routes/notificationRoutes.js'
+import { messages } from '../routes/socialRoutes.js'
 
 test('members share profiles, private posts and conversations within their network', async (t) => {
   const app = express(),
@@ -72,6 +74,17 @@ test('members share profiles, private posts and conversations within their netwo
   const a = await member(),
     b = await member(),
     c = await member()
+  const inbox = '/notifications'
+  const count = async (actor) => (await request(actor, 'GET', inbox + '/unread-count', 200)).count
+  const initial = await request(a, 'GET', inbox, 200)
+  assert.deepEqual(initial, {
+    success: true,
+    notifications: [],
+    totalUnread: 0,
+    currentPage: 1,
+    totalPages: 0
+  })
+  assert.equal(await count(a), 0)
   async function connect(from, to) {
     await request(from, 'POST', '/connections/request/' + to.id, 201)
     await request(to, 'POST', '/connections/request/' + from.id, 409)
@@ -127,10 +140,34 @@ test('members share profiles, private posts and conversations within their netwo
   const path = '/posts/' + post.id
   assert.equal(post.author.id, a.id)
   assert.equal(post.visibility, 'connections')
+  const endorsements = (await request(a, 'GET', inbox, 200)).notifications.filter(
+    (n) => n.type === 'endorsement'
+  )
+  assert.equal(endorsements.length, 1)
+  assert.ok(endorsements[0].message.includes('Member ' + b.id))
+  await request(a, 'PUT', inbox + '/read-all', 200)
+  assert.equal(await count(a), 0)
   await request(a, 'POST', path + '/like', 400)
   await request(a, 'POST', path + '/repost', 400)
   await request(b, 'POST', path + '/like', 204)
+  assert.equal(await count(a), 1)
+  const likePage = await request(a, 'GET', inbox + '?page=1&limit=1', 200)
+  const like = likePage.notifications[0]
+  assert.equal(likePage.totalUnread, 1)
+  assert.equal(like.type, 'like')
+  assert.equal(like.relatedId, post.id)
+  assert.equal(like.isRead, false)
+  assert.ok(like.createdAt)
+  const item = inbox + '/' + like.id
+  await request(b, 'PUT', item + '/read', 404)
+  await request(b, 'DELETE', item, 404)
+  for (let n = 0; n < 2; n++) await request(a, 'PUT', item + '/read', 200)
+  assert.equal(await count(a), 0)
+  assert.equal((await request(a, 'GET', inbox, 200)).notifications[0].isRead, true)
+  await request(a, 'DELETE', item, 200)
+  await request(a, 'DELETE', item, 404)
   await request(b, 'POST', path + '/like', 409)
+  assert.equal(await count(a), 0)
   await request(a, 'PUT', path, 204, { content: 'Revised draft', visibility: 'public' })
   await request(a, 'POST', '/posts', 400, { content: 'Photo', image_url: 'https://example.test/photo' })
   await request(c, 'GET', path + '/comments', 404)
@@ -160,8 +197,11 @@ test('members share profiles, private posts and conversations within their netwo
   assert.equal(after.like_count, 0)
   await request(a, 'DELETE', path + '/comments/' + comment.id, 204)
   assert.equal((await request(b, 'GET', '/posts/feed', 200)).posts[0].comment_count, 0)
-  assert.ok((await request(a, 'GET', '/notifications/unread-count', 200)).unread >= 2)
-  await request(a, 'PUT', '/notifications/read-all', 204)
+  const commentAlert = (await request(a, 'GET', inbox, 200)).notifications[0]
+  assert.equal(commentAlert.relatedId, comment.id)
+  assert.equal(commentAlert.type, 'comment')
+  assert.equal((await request(a, 'PUT', inbox + '/read-all', 200)).updated, 1)
+  assert.equal((await request(a, 'PUT', inbox + '/read-all', 200)).updated, 0)
   assert.equal((await request(a, 'GET', '/notifications/unread-count', 200)).unread, 0)
   assert.ok((await request(b, 'GET', '/search?q=Interface', 200)).users.some((p) => p.userId === a.id))
   await request(a, 'POST', '/messages/conversations', 403, { userId: c.id })
@@ -182,6 +222,40 @@ test('members share profiles, private posts and conversations within their netwo
   const older = await request(b, 'GET', '/posts/feed?limit=2&cursor=' + one.posts[0].id, 200)
   assert.equal(older.posts.length, 2)
   assert.ok(older.posts.every((p) => p.id < one.posts[0].id))
+  for (let n = 0; n < 21; n++) {
+    await db.execute('INSERT INTO notifications(user_id,title,message) VALUES (?,?,?)', [
+      c.id,
+      'Fixture',
+      'Page ' + n
+    ])
+  }
+  const capped = await request(c, 'GET', inbox + '?limit=80', 200)
+  assert.equal(capped.notifications.length, 20)
+  const last = await request(c, 'GET', inbox + '?page=2', 200)
+  assert.equal(last.currentPage, 2)
+  assert.equal(last.totalPages, capped.totalPages)
+  assert.ok(
+    last.notifications.length && last.notifications.every((row) => row.id < capped.notifications.at(-1).id)
+  )
+  await request(c, 'GET', inbox + '?page=0', 400)
+  const oldIds = []
+  for (const [age, isRead] of [
+    [91, 1],
+    [91, 0],
+    [89, 1]
+  ]) {
+    const [result] = await db.execute(
+      'INSERT INTO notifications(user_id,title,message,is_read,created_at) VALUES (?,?,?,?,DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? DAY))',
+      [c.id, 'Retention', 'Fixture', isRead, age]
+    )
+    oldIds.push(result.insertId)
+  }
+  await purgeReadNotifications()
+  const [retained] = await db.execute('SELECT id FROM notifications WHERE id IN (?,?,?) ORDER BY id', oldIds)
+  assert.deepEqual(
+    retained.map((row) => row.id),
+    oldIds.slice(1)
+  )
   const first = await request(b, 'GET', '/posts/feed', 200)
   assert.equal(first.posts.length, 20)
   const second = await request(b, 'GET', '/posts/feed?cursor=' + first.nextCursor, 200)

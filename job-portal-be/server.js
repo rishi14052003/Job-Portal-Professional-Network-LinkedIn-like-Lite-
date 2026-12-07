@@ -10,7 +10,10 @@ import userRoutes from './routes/userRoutes.js'
 import connections from './routes/connectionRoutes.js'
 import posts from './routes/postRoutes.js'
 import search from './routes/searchRoutes.js'
-import { alerts,messages } from './routes/socialRoutes.js'
+import cron from 'node-cron'
+import notificationRoutes from './routes/notificationRoutes.js'
+import { purgeReadNotifications } from './utils/notificationCleanup.js'
+import { messages } from './routes/socialRoutes.js'
 import jobRoutes from './routes/jobRoutes.js'
 
 dotenv.config()
@@ -32,15 +35,10 @@ app.use('/api/jobs', jobRoutes)
 app.use('/api/connections',connections)
 app.use('/api/posts',posts)
 app.use('/api/search',search)
-app.use('/api/notifications',alerts)
+app.use('/api/notifications',notificationRoutes)
 app.use('/api/messages',messages)
 const imageCleanup = setInterval(() => purgeImages().catch(error => logger.error({ code: error.code }, 'Image cleanup failed')), 60000)
 imageCleanup.unref()
-const retention = setInterval(() => {
-  db.execute('DELETE FROM notifications WHERE is_read=1 AND created_at<CURRENT_TIMESTAMP-INTERVAL 90 DAY LIMIT 5000')
-    .catch(error => logger.error({code:error.code}, 'Notification cleanup failed'))
-}, 60 * 60 * 1000)
-retention.unref()
 app.get('/health', async (req, res) => {
   res.set('Cache-Control', 'no-store')
   try {
@@ -67,4 +65,7 @@ app.use((err, req, res, next) => {
   res.status(500).json({ success: false, message: 'Internal Server Error' })
 })
 const PORT = process.env.PORT || 5000
-app.listen(PORT, () => logger.info({ port: PORT }, 'API listening'))
+app.listen(PORT, () => {
+  logger.info({ port: PORT }, 'API listening')
+  cron.schedule('0 2 * * *', purgeReadNotifications, { timezone: 'Asia/Kolkata', noOverlap: true })
+})
