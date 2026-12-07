@@ -176,8 +176,8 @@ export async function respondToApplication(req, res) {
     if (!['pending', 'reviewing'].includes(application.status)) {
       return res.status(409).json({ message: 'Application status has already changed.' })
     }
-    await createNotification(application.applicantId, 'application_update', 'Application ' + status,
-      `Your application for ${application.title} was ${status}.`, application.id, req.user.id)
+    await createNotification(application.applicantId, req.user.id, 'application_update', 'Application ' + status,
+      `Your application for ${application.title} was ${status}.`, application.id)
   }
   return res.json({ success: true, status, message: `Application ${status} successfully` })
 }

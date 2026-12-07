@@ -4,6 +4,8 @@ import { check, id, string, transaction } from '../config/network.js'
 import { deleteImage, finishUpload, imageUrl, uploadTicket } from '../config/storage.js'
 import { protect } from '../middleware/authMiddleware.js'
 
+import { createNotification } from '../utils/notify.js'
+
 const router = Router()
 function skillsOf(raw) {
   const array = typeof raw === 'string' ? JSON.parse(raw) : raw
@@ -190,6 +192,8 @@ router.post('/:userId/endorse', protect, async (req, res) => {
     if (e.code === 'ER_DUP_ENTRY') check(false, 'Already endorsed.', 409)
     throw e
   }
+  await createNotification(target, req.user.id, 'endorsement', 'New endorsement',
+    name => name + ' endorsed you for ' + skill + '.', target)
   res.sendStatus(201)
 })
 router.delete('/:userId/endorse', protect, async (req, res) => {

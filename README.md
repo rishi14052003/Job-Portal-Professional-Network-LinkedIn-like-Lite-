@@ -230,7 +230,7 @@ The new screens are Feed, My Network, search, public profiles and threaded messa
 
 ### Upgrade and image storage
 
-Use Node.js 22 LTS or newer. Install backend dependencies with `npm ci`. For an existing database, apply the prior sessions and job owners migration first. Pause writes, back up the database and run [the network migration](migrations/2026-12-07-professional-network.sql) in the application database before deploying both apps. Then run [the post engagement migration](migrations/2026-12-07-post-engagement.sql) to backfill repost counts and index post text. Fresh installations use `database-setup.sql`. The database migration account needs table, routine and trigger privileges. Existing messages are assigned to conversations and existing notifications are linked to their account IDs.
+Use Node.js 22 LTS or newer. Install backend dependencies with `npm ci`. For an existing database, apply the prior sessions and job owners migration first. Pause writes, back up the database and run [the network migration](migrations/2026-12-07-professional-network.sql) in the application database before deploying both apps. Then run [the post engagement migration](migrations/2026-12-07-post-engagement.sql) to backfill repost counts and index post text. Apply [the notification inbox migration](migrations/2026-12-07-notification-inbox.sql) after the network migration. Fresh installations use `database-setup.sql`. The database migration account needs table, routine and trigger privileges. Existing messages are assigned to conversations and existing notifications are linked to their account IDs.
 
 Set these on the backend for uploads:
 

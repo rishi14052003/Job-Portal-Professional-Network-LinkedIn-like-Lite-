@@ -153,7 +153,7 @@ export function reaction(kind, remove = false) {
         return target
       })
       if (kind === 'like')
-        await createNotification(post.user_id, 'like', 'New like', 'A member liked your post.', post.id, me)
+        await createNotification(post.user_id, me, 'like', 'New like', name => name + ' liked your post.', post.id)
     }
     res.sendStatus(204)
   }
@@ -209,11 +209,11 @@ export async function addComment(req, res) {
   })
   await createNotification(
     result.post.user_id,
+    me,
     'comment',
     'New comment',
-    'A member commented on your post.',
-    result.post.id,
-    me
+    name => name + ' commented on your post.',
+    result.id
   )
   res.status(201).json({ id: result.id })
 }

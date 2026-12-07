@@ -81,7 +81,7 @@ for (const [action, status] of [
       return rows[0].requester_id
     })
     if (status === 'accepted') {
-      await createNotification(requester, 'connection', 'Connection accepted', 'Your invitation was accepted.', req.params.id, req.user.id)
+      await createNotification(requester, req.user.id, 'connection', 'Connection accepted', name => name + ' accepted your connection request.', req.params.id)
     }
     res.sendStatus(204)
   })

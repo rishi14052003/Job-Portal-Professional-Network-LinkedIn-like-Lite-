@@ -346,7 +346,8 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='notifications' AND column_name='user_id') THEN
     ALTER TABLE notifications ADD user_id INT, ADD FOREIGN KEY (user_id) REFERENCES user_login(id) ON DELETE CASCADE,
         ADD INDEX notification_inbox(user_id,is_read,id), ADD INDEX notification_retention(is_read,created_at),
-        MODIFY notification_type VARCHAR(32) NOT NULL DEFAULT 'system';
+        ADD INDEX idx_notif_unread(user_id,is_read,created_at), ADD INDEX idx_notif_timeline(user_id,created_at,id),
+        MODIFY notification_type ENUM('application_update','message','job_recommendation','system','like','comment','connection','endorsement') NOT NULL DEFAULT 'system';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='notifications' AND column_name='user_email') THEN
     UPDATE notifications n JOIN user_login u ON u.user_email=n.user_email SET n.user_id=u.id WHERE n.user_id IS NULL;
