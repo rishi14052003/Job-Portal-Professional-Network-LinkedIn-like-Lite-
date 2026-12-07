@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { signOut } from '../utils/axiosInstance.js';
 import { Search, Users, MessageSquare, Bell, Home, User } from 'lucide-react';
 import { useSelector } from 'react-redux';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
@@ -15,10 +16,10 @@ export default function Navbar() {
     navigate(path);
   };
 
-  const handleLogout = () => {
-    localStorage.clear();
-    sessionStorage.clear();
-    window.location.href = '/signin';
+  const [logoutError, setLogoutError] = useState('');
+  const handleLogout = async () => {
+    try { await signOut(); }
+    catch { setLogoutError('Could not sign out. Please retry.'); }
   };
 
   if (!user.loggedIn) {
@@ -56,14 +57,14 @@ export default function Navbar() {
             <span>My Network</span>
           </div>
           <JobsDropdown key={location.key} user={user} />
-          <div className="nav-item">
+          <NavLink to="/messages" className="nav-item">
             <MessageSquare size={20} />
             <span>Messaging</span>
-          </div>
-          <div className="nav-item">
+          </NavLink>
+          <NavLink to="/notifications" className="nav-item">
             <Bell size={20} />
             <span>Notifications</span>
-          </div>
+          </NavLink>
           <NavLink
             to={user.detailsCompleted ? (user.role === 'company' ? '/company' : '/freelancer') : '/details'}
             className="nav-item"
@@ -75,6 +76,8 @@ export default function Navbar() {
         </div>
 
         <div className="navbar-right">
+          <NavLink to="/account">Account</NavLink>
+          {logoutError && <span role="alert">{logoutError}</span>}
           <button className="navbar-logout-btn" onClick={handleLogout}>
             Sign Out
           </button>

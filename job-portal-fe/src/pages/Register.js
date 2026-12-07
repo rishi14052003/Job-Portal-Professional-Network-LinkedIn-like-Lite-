@@ -65,6 +65,7 @@ export default function Register() {
     try {
       const res = await fetch(`${BASE_URL}/api/users/register`, {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ user_email, password }),
       });

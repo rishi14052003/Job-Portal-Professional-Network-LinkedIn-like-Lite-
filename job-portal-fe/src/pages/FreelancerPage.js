@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { isCancel } from 'axios';
 import PostedAge from '../components/PostedAge.js';
 import api from '../utils/axiosInstance.js';
@@ -27,7 +28,10 @@ function JobSummary({ job, compact }) {
 			<h3>{job.title}</h3>
 			<dl className="fl-job-meta">
 				<div><dt>Company name</dt><dd>{job.companyName}</dd></div>
-				<div><dt>Job location</dt><dd>{job.location}</dd></div>
+				<div><dt>Job location</dt><dd>{job.location}{job.remote_work ? ' Â· Remote available' : ''}</dd></div>
+        {job.job_type && <div><dt>Job type</dt><dd>{job.job_type}</dd></div>}
+        {job.experience_level && <div><dt>Experience</dt><dd>{job.experience_level}</dd></div>}
+        {job.salary_range && <div><dt>Salary</dt><dd>{job.salary_range}</dd></div>}
 			</dl>
 			{compact ? (
 				<details className="fl-description-toggle">
@@ -158,7 +162,8 @@ export default function FreelancerPage({ selectedJobId }) {
 
 	const applicationActions = application => (
 		<div className="fl-applied-actions">
-			<span className={`status-badge status-${application.status}`}>
+			{application.applicationId && <Link to={'/messages?application=' + application.applicationId}>Message employer</Link>}
+      <span className={`status-badge status-${application.status}`}>
 				Application {statusLabel(application.status)}
 			</span>
 			{application.status === 'pending' && (
@@ -197,7 +202,7 @@ export default function FreelancerPage({ selectedJobId }) {
 			</WorkspaceIdentity>
 			<section className="fl-main" aria-labelledby="jobs-heading" data-enter>
 				<header className="fl-header">
-					<h1 id="jobs-heading">Freelance jobs</h1>
+					<h1 id="jobs-heading">Freelance jobs</h1><Link to="/saved">Saved jobs</Link>
 					<div className="fl-switcher" role="group" aria-label="Job lists">
 						<button aria-pressed={!applied} onClick={() => selectView('available')}>Available Opportunities</button>
 						<button aria-pressed={applied} onClick={() => selectView('applied')}>Applied Jobs</button>
@@ -234,6 +239,10 @@ export default function FreelancerPage({ selectedJobId }) {
 								return (
 									<article className={compact ? "fl-job fl-job-compact" : "fl-job"} key={id} tabIndex={-1} ref={!applied && String(id) === selectedJobId ? jobRef : null} aria-label={job.title}>
 										<JobSummary job={job} compact={compact} />
+                    {!applied && <button className="fl-link" onClick={async () => {
+                      try { await api.post('/jobs/' + id + '/save'); setErrorMessage(''); setSuccessMessage('Saved ' + job.title + '.'); }
+                      catch { setErrorMessage('Could not save this job.'); }
+                    }}>Save job</button>}
 										<div className="fl-job-footer">
 											{application ? applicationActions(application) : (
 												<button className="fl-button" onClick={() => handleApply(job)} disabled={applicationsState !== 'ready' || applyingJobIds.includes(id)}>

@@ -19,7 +19,6 @@ test('work-email profiles and the hiring flow respect account ownership', async 
     await new Promise(resolve => server.close(resolve))
     try {
       for (const { email } of accounts) {
-        await db.execute('DELETE FROM jobs WHERE user_email = ?', [email])
         await db.execute('DELETE FROM user_login WHERE user_email = ?', [email])
       }
     } finally { await db.end() }
@@ -31,7 +30,7 @@ test('work-email profiles and the hiring flow respect account ownership', async 
       method, headers, body: JSON.stringify(body)
     })
     assert.equal(response.status, status, `${method} ${route}`)
-    return response.json()
+    return response.headers.get('content-type')?.includes('application/json') ? response.json() : null
   }
   async function account(role) {
     const email = `${randomUUID()}@example.test`
@@ -43,16 +42,42 @@ test('work-email profiles and the hiring flow respect account ownership', async 
     await request('PUT', '/users/update', 200, token, profile)
     const { userDetails } = await request('GET', '/users/profile', 200, token)
     assert.equal(userDetails.role, role)
-    return { email, token }
+    return { email, token, password }
+  }
+  async function checkSessionRotation(member) {
+    const base = 'http://127.0.0.1:' + server.address().port + '/users'
+    const response = await fetch(base + '/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ user_email: member.email, password: member.password })
+    })
+    assert.equal(response.status, 200)
+    const cookie = res => res.headers.get('set-cookie').split(';')[0]
+    const headers = { Cookie: cookie(response), Authorization: 'Bearer ' + (await response.json()).token, 'X-Requested-With': 'Workaholic' }
+    const refresh = () => fetch(base + '/refresh', { method: 'POST', headers })
+    const attempts = await Promise.all([refresh(), refresh()])
+    assert.deepEqual(attempts.map(res => res.status).sort(), [200, 401])
+    headers.Cookie = cookie(attempts.find(res => res.ok))
+    assert.equal((await fetch(base + '/logout', { method: 'POST', headers })).status, 204)
+    assert.equal((await refresh()).status, 401)
   }
   const owner = await account('company')
+  await checkSessionRotation(owner)
   const colleague = await account('company')
   const applicant = await account('freelancer')
   const otherApplicant = await account('freelancer')
-  const posting = { title: 'Designer', location: 'Remote', description: 'Example opening' }
+  const posting = { title: 'Designer', location: 'Remote', description: 'Example opening', remote_work: true, job_type: 'contract', experience_level: 'senior', salary_range: '100-120' }
   await request('POST', '/jobs/create', 201, owner.token, posting)
   const { jobs: postings } = await request('GET', '/jobs/mine', 200, owner.token)
   const id = postings[0].id
+  assert.equal(postings[0].job_type, 'contract')
+  assert.equal(postings[0].remote_work, 1)
+  await request('PUT', `/jobs/${id}`, 400, owner.token, { ...posting, job_type: 'unknown' })
+  await request('PUT', `/jobs/${id}`, 200, owner.token, { title: 'Designer', location: 'Remote', description: 'Updated' })
+  assert.equal((await request('GET', '/jobs?jobId=' + id, 200)).jobs.find(job => job.id === id)?.salary_range, '100-120')
+  await request('POST', `/jobs/${id}/save`, 204, applicant.token)
+  await request('POST', `/jobs/${id}/save`, 204, applicant.token)
+  assert.equal((await request('GET', '/jobs/saved', 200, applicant.token)).jobs.length, 1)
+  assert.equal((await request('GET', '/jobs/saved', 200, otherApplicant.token)).jobs.length, 0)
   assert.deepEqual((await request('GET', '/jobs/mine', 200, colleague.token)).jobs, [])
   await request('PUT', `/jobs/${id}`, 404, colleague.token, posting)
   await request('DELETE', `/jobs/${id}`, 404, colleague.token)
@@ -75,5 +100,22 @@ test('work-email profiles and the hiring flow respect account ownership', async 
   await request('GET', `/users/${owner.email}`, 403, colleague.token)
   await request('DELETE', '/users/details', 403, colleague.token, { user_email: owner.email })
   await request('PUT', '/users/update', 403, colleague.token, { user_email: owner.email })
-  await request('DELETE', `/jobs/${id}`, 200, owner.token)
+  await request('PUT', decision, 200, owner.token, { action: 'accept' })
+  const { notifications } = await request('GET', '/users/notifications', 200, applicant.token)
+  assert.equal(notifications.length, 1)
+  await request('PUT', `/users/notifications/${notifications[0].id}/read`, 404, otherApplicant.token)
+  await request('PUT', `/users/notifications/${notifications[0].id}/read`, 204, applicant.token)
+  const body = { applicationId: applicants[0].applicationId, message: 'Can we schedule an interview?' }
+  await request('POST', '/users/messages', 404, colleague.token, body)
+  await request('POST', '/users/messages', 201, owner.token, body)
+  assert.equal((await request('GET', '/users/messages', 200, applicant.token)).messages[0].message, body.message)
+  assert.equal((await request('GET', '/users/messages', 200, otherApplicant.token)).messages.length, 0)
+  await request('DELETE', '/users/account', 403, applicant.token, { password: 'wrong' })
+  await request('DELETE', '/users/account', 204, applicant.token, { password: applicant.password })
+  await request('GET', '/users/profile', 401, applicant.token)
+  assert.equal((await request('GET', '/users/messages', 200, owner.token)).messages.length, 0)
+  assert.equal((await request('GET', '/jobs/mine', 200, owner.token)).jobs[0].applicantCount, 0)
+  await request('DELETE', '/users/account', 204, owner.token, { password: owner.password })
+  const [deleted] = await db.execute('SELECT id FROM jobs WHERE id = ?', [id])
+  assert.equal(deleted.length, 0)
 })

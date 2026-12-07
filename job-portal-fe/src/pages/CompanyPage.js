@@ -6,7 +6,7 @@ import { useSelectedJob } from '../components/useSelectedJob.js';
 import { WorkspaceIdentity, useWorkspaceMotion } from '../components/Workspace.js';
 import '../design/company.css';
 
-const emptyDraft = { title: '', location: '', description: '' };
+const emptyDraft = { title: '', location: '', description: '', job_type: 'full-time', salary_range: '', experience_level: 'mid', remote_work: false };
 
 export default function CompanyPage({ selectedJobId }) {
   const jobRef = useSelectedJob();
@@ -36,7 +36,7 @@ export default function CompanyPage({ selectedJobId }) {
   }, [revision, user.user_email]);
 
   function openEditor(job) {
-    setDraft(job ? { title: job.title, location: job.location, description: job.description } : emptyDraft);
+    setDraft(job ? { title: job.title, location: job.location, description: job.description, job_type: job.job_type || 'full-time', salary_range: job.salary_range || '', experience_level: job.experience_level || 'mid', remote_work: !!job.remote_work } : emptyDraft);
     setEditingId(job?.id ?? null);
     setError('');
     setNotice('');
@@ -46,7 +46,7 @@ export default function CompanyPage({ selectedJobId }) {
   async function saveJob(event) {
     event.preventDefault();
     if (busy) return;
-    const values = { title: draft.title.trim(), location: draft.location.trim(), description: draft.description.trim() };
+    const values = { ...draft, title: draft.title.trim(), location: draft.location.trim(), description: draft.description.trim() };
     if (!values.title || !values.location || !values.description) {
       setError('Enter a job title, location and description.');
       return;
@@ -116,6 +116,12 @@ export default function CompanyPage({ selectedJobId }) {
               <div className="fl-fields">
                 <div><label htmlFor="job-title">Job title</label><input id="job-title" autoFocus {...field('title')} /></div>
                 <div><label htmlFor="job-location">Job location</label><input id="job-location" {...field('location')} /></div>
+              </div>
+              <div className="fl-fields">
+                <label>Job type<select {...field('job_type')}>{['full-time', 'part-time', 'contract', 'freelance', 'internship'].map(type => <option key={type}>{type}</option>)}</select></label>
+                <label>Experience level<select {...field('experience_level')}>{['entry', 'mid', 'senior', 'executive'].map(level => <option key={level}>{level}</option>)}</select></label>
+                <label>Salary range<input {...field('salary_range')} required={false} maxLength={100} /></label>
+                <label><input type="checkbox" checked={draft.remote_work} onChange={e => setDraft({ ...draft, remote_work: e.target.checked })} /> Remote work available</label>
               </div>
               <label htmlFor="job-description">Job description</label>
               <textarea id="job-description" rows={5} {...field('description')} />

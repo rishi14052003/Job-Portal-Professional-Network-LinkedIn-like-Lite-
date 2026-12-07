@@ -66,7 +66,7 @@ export default function Signin() {
       const res = await axios.post(`${BASE_URL}/api/users/login`, {
         user_email: email,
         password,
-      });
+      }, { withCredentials: true });
 
       const data = res.data;
       const details = data.userDetails || {};

@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { logger } from '../config/logger.js'
 import bcrypt from 'bcryptjs'
 import nodemailer from 'nodemailer'
 import db from '../config/db.js'
@@ -15,6 +16,8 @@ export async function forgotPassword(req, res) {
   if (!SMTP_HOST || !SMTP_FROM || !FRONTEND_URL) {
     return res.status(503).json({ message: 'Password recovery is temporarily unavailable.' })
   }
+  await db.execute('DELETE FROM password_recovery WHERE session_version = 0 AND (expires_at <= UTC_TIMESTAMP() OR token_hash IS NULL) LIMIT 100')
+  await db.execute('UPDATE password_recovery SET token_hash = NULL, expires_at = NULL WHERE session_version > 0 AND expires_at <= UTC_TIMESTAMP() LIMIT 100')
   const url = new URL('/reset-password', FRONTEND_URL)
   const token = randomBytes(32).toString('hex')
   url.hash = 'token=' + token
@@ -37,9 +40,9 @@ export async function forgotPassword(req, res) {
       from: SMTP_FROM, to: { address: user_email, name: '' }, subject: 'Reset your Workaholic password',
       text: `Use this link within 30 minutes to set a new password:\n\n${url.href}\n\nIf you did not request a reset, you can ignore this email.`,
     }).catch(async () => {
-      console.error('Password reset email delivery failed. Check the SMTP configuration.')
+      logger.error('Password reset email delivery failed. Check the SMTP configuration.')
       await db.execute('UPDATE password_recovery SET token_hash = NULL, expires_at = NULL WHERE user_id = ? AND token_hash = ?', [id, hash])
-    }).catch(() => console.error('Could not clear the undelivered reset token.'))
+    }).catch(() => logger.error('Could not clear the undelivered reset token.'))
   }
   res.json({ message: confirmation })
 }

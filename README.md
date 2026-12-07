@@ -224,6 +224,30 @@ For deployment, set `FRONTEND_URL` to the public HTTPS origin of the React app a
 
 Reset links expire after 30 minutes. Each new request replaces the previous link for that account. The database stores a SHA-256 digest of the random token. A successful reset consumes it, updates the bcrypt password hash and revokes earlier sessions in one database statement. A valid email submission receives the same response for an existing or unknown account. The API limits requests per client IP per 15 minutes (10 link requests and 20 reset submissions). Limits are in memory per API process. When deploying behind a reverse proxy, configure Express to trust only your known proxy hops so IP limits reflect the client.
 
+## December 7 database upgrade
+
+For existing installations, pause API writes and apply [the sessions and job ownership migration](migrations/2026-12-07-sessions-and-job-owners.sql) in the application database before starting this API version. New installations use `database-setup.sql`. The migration backfills missing job owner IDs from matching accounts and stops on unresolved ownership. Foreign keys also require existing application, saved job, message and notification emails to belong to accounts. Resolve any reported inconsistencies before retrying. The migration can be rerun.
+
+### Sessions and operations
+
+Registration and login issue a 15-minute bearer token and a rotating HttpOnly refresh cookie with a seven-day database expiry. The browser renews an expired token and retries the request once. Password reset invalidates prior access and refresh tokens. Sign-out revokes the current refresh token. Serve the production frontend and API over HTTPS. The existing same-origin API proxy avoids third-party cookie restrictions. Set `FRONTEND_URL` for a separately hosted frontend.
+
+| Endpoint | Use |
+| --- | --- |
+| `POST /api/users/refresh` | Send the refresh cookie, previous bearer token and `X-Requested-With: Workaholic` to renew. |
+| `POST /api/users/logout` | Send the refresh cookie and the same header to revoke renewal. |
+| `DELETE /api/users/account` | Confirm the current password to delete the authenticated account and dependent records. |
+| `GET /health` | Returns 200 when the database responds or 503 when unavailable. |
+| `GET /api/jobs/saved` | List the signed-in freelancer's saved jobs. |
+| `POST` or `DELETE /api/jobs/:jobId/save` | Save or remove a job. |
+| `GET /api/users/notifications` | List the account's application decisions. |
+| `PUT /api/users/notifications/:id/read` | Mark a notification as read. |
+| `GET` or `POST /api/users/messages` | Read your messages or send `{ applicationId, message }` to the other party on an application. |
+
+The three activity lists return up to 50 records newest first. Use the last record's ID as the exclusive `before` cursor. Creating or updating a posting accepts `job_type`, `salary_range`, `experience_level` and `remote_work`. Existing clients can omit these fields when editing a posting.
+
+The API writes structured JSON logs to stdout. Set `LOG_LEVEL` to control verbosity. Request logs include the route pattern, status, duration and a request ID. Credentials, request bodies and query strings are excluded.
+
 ## Database schema
 
 The `workaholic` database uses `utf8mb4` and `utf8mb4_unicode_ci`. The definitions below include all tables, columns, defaults, constraints and indexes from the installation script. [Full installation SQL](database-setup.sql)
@@ -254,6 +278,22 @@ CREATE TABLE IF NOT EXISTS password_recovery (
     token_hash BINARY(32) UNIQUE,
     expires_at DATETIME,
     session_version INT UNSIGNED NOT NULL DEFAULT 0,
+    FOREIGN KEY (user_id) REFERENCES user_login(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+```
+
+</details>
+
+<details>
+<summary><code>refresh_tokens</code></summary>
+
+```sql
+CREATE TABLE IF NOT EXISTS refresh_tokens (
+    token_hash BINARY(32) PRIMARY KEY,
+    user_id INT NOT NULL,
+    session_version INT UNSIGNED NOT NULL,
+    expires_at DATETIME NOT NULL,
+    INDEX idx_refresh_expiry (expires_at),
     FOREIGN KEY (user_id) REFERENCES user_login(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 ```
@@ -316,9 +356,9 @@ CREATE TABLE IF NOT EXISTS jobs (
     title VARCHAR(255) NOT NULL,
     description TEXT NOT NULL,
     location VARCHAR(255) NOT NULL,
-    company_id INT,
+    company_id INT NOT NULL,
     company_name VARCHAR(255),
-    user_email VARCHAR(255) NOT NULL,
+    CONSTRAINT fk_jobs_owner FOREIGN KEY (company_id) REFERENCES user_login(id) ON DELETE CASCADE,
     job_type ENUM('full-time', 'part-time', 'contract', 'freelance', 'internship') DEFAULT 'full-time',
     salary_range VARCHAR(100),
     experience_level ENUM('entry', 'mid', 'senior', 'executive') DEFAULT 'mid',
@@ -327,7 +367,6 @@ CREATE TABLE IF NOT EXISTS jobs (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     INDEX idx_company_id (company_id),
-    INDEX idx_user_email (user_email),
     INDEX idx_location (location),
     INDEX idx_job_type (job_type),
     INDEX idx_experience_level (experience_level),
@@ -354,6 +393,7 @@ CREATE TABLE IF NOT EXISTS job_applications (
     status ENUM('pending', 'reviewing', 'accepted', 'rejected', 'withdrawn') DEFAULT 'pending',
     applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_job_applications_user_email FOREIGN KEY (user_email) REFERENCES user_login(user_email) ON DELETE CASCADE,
     FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE,
     INDEX idx_job_id (job_id),
     INDEX idx_user_email (user_email),
@@ -403,6 +443,7 @@ CREATE TABLE IF NOT EXISTS saved_jobs (
     user_email VARCHAR(255) NOT NULL,
     job_id INT NOT NULL,
     saved_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_saved_jobs_user_email FOREIGN KEY (user_email) REFERENCES user_login(user_email) ON DELETE CASCADE,
     FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE,
     INDEX idx_user_email (user_email),
     INDEX idx_job_id (job_id),
@@ -426,6 +467,8 @@ CREATE TABLE IF NOT EXISTS messages (
     message_type ENUM('inquiry', 'application_followup', 'offer', 'general') DEFAULT 'general',
     is_read TINYINT(1) DEFAULT 0,
     sent_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_messages_sender_email FOREIGN KEY (sender_email) REFERENCES user_login(user_email) ON DELETE CASCADE,
+    CONSTRAINT fk_messages_receiver_email FOREIGN KEY (receiver_email) REFERENCES user_login(user_email) ON DELETE CASCADE,
     FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE SET NULL,
     INDEX idx_sender (sender_email),
     INDEX idx_receiver (receiver_email),
@@ -450,6 +493,7 @@ CREATE TABLE IF NOT EXISTS notifications (
     related_id INT,
     is_read TINYINT(1) DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_notifications_user_email FOREIGN KEY (user_email) REFERENCES user_login(user_email) ON DELETE CASCADE,
     INDEX idx_user_email (user_email),
     INDEX idx_notification_type (notification_type),
     INDEX idx_is_read (is_read),

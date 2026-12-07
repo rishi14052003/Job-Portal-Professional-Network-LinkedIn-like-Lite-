@@ -5,11 +5,16 @@ import {
   getCompanyApplicants, respondToApplication, updateJob, deleteJob, getApplicationsByFreelancer
 } from '../controllers/jobController.js'
 
+import { savedJobs, saveJob, unsaveJob } from '../controllers/activity.js'
+
 const router = express.Router()
 const company = [protect, requireRole('company')]
 const freelancer = [protect, requireRole('freelancer')]
 
 router.get('/', getAllJobs)
+router.get('/saved', ...freelancer, savedJobs)
+router.post('/:jobId/save', ...freelancer, saveJob)
+router.delete('/:jobId/save', ...freelancer, unsaveJob)
 router.get('/mine', ...company, getCompanyJobs)
 router.post('/create', ...company, createJob)
 router.put('/:jobId', ...company, updateJob)

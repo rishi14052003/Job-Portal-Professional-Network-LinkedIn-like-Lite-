@@ -83,6 +83,11 @@ const userSlice = createSlice({
       localStorage.setItem('user', JSON.stringify(stateToStore));
       if (state.token) localStorage.setItem('token', state.token);
     },
+    updateAccessToken: (state, action) => {
+      state.token = action.payload;
+      localStorage.setItem('token', state.token);
+      localStorage.setItem('user', JSON.stringify(state));
+    },
     logout: (state) => {
       localStorage.removeItem('user');
       localStorage.removeItem('token');
@@ -143,5 +148,5 @@ const userSlice = createSlice({
   }
 });
 
-export const { registerSuccess, loginSuccess, logout, setDetailsCompleted, updateDetails, loadUserFromStorage, addAppliedJob, removeAppliedJob, resetUser } = userSlice.actions;
+export const { registerSuccess, loginSuccess, logout, updateAccessToken, setDetailsCompleted, updateDetails, loadUserFromStorage, addAppliedJob, removeAppliedJob, resetUser } = userSlice.actions;
 export default userSlice.reducer;

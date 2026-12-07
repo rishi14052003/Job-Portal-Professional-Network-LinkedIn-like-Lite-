@@ -38,6 +38,15 @@ CREATE TABLE IF NOT EXISTS password_recovery (
     FOREIGN KEY (user_id) REFERENCES user_login(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS refresh_tokens (
+    token_hash BINARY(32) PRIMARY KEY,
+    user_id INT NOT NULL,
+    session_version INT UNSIGNED NOT NULL,
+    expires_at DATETIME NOT NULL,
+    INDEX idx_refresh_expiry (expires_at),
+    FOREIGN KEY (user_id) REFERENCES user_login(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 -- User details table
 -- Stores comprehensive profile information
 CREATE TABLE IF NOT EXISTS user_details (
@@ -94,9 +103,9 @@ CREATE TABLE IF NOT EXISTS jobs (
     title VARCHAR(255) NOT NULL,
     description TEXT NOT NULL,
     location VARCHAR(255) NOT NULL,
-    company_id INT,
+    company_id INT NOT NULL,
     company_name VARCHAR(255),
-    user_email VARCHAR(255) NOT NULL, -- Email of the poster
+    CONSTRAINT fk_jobs_owner FOREIGN KEY (company_id) REFERENCES user_login(id) ON DELETE CASCADE,
     job_type ENUM('full-time', 'part-time', 'contract', 'freelance', 'internship') DEFAULT 'full-time',
     salary_range VARCHAR(100),
     experience_level ENUM('entry', 'mid', 'senior', 'executive') DEFAULT 'mid',
@@ -107,7 +116,6 @@ CREATE TABLE IF NOT EXISTS jobs (
     
     -- Indexes for performance
     INDEX idx_company_id (company_id),
-    INDEX idx_user_email (user_email),
     INDEX idx_location (location),
     INDEX idx_job_type (job_type),
     INDEX idx_experience_level (experience_level),
@@ -133,6 +141,7 @@ CREATE TABLE IF NOT EXISTS job_applications (
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     
     -- Foreign key relationships
+    CONSTRAINT fk_job_applications_user_email FOREIGN KEY (user_email) REFERENCES user_login(user_email) ON DELETE CASCADE,
     FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE,
     
     -- Indexes for performance
@@ -190,6 +199,7 @@ CREATE TABLE IF NOT EXISTS saved_jobs (
     saved_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     
     -- Foreign key relationship
+    CONSTRAINT fk_saved_jobs_user_email FOREIGN KEY (user_email) REFERENCES user_login(user_email) ON DELETE CASCADE,
     FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE,
     
     -- Indexes for performance
@@ -214,6 +224,8 @@ CREATE TABLE IF NOT EXISTS messages (
     sent_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     
     -- Foreign key relationship
+    CONSTRAINT fk_messages_sender_email FOREIGN KEY (sender_email) REFERENCES user_login(user_email) ON DELETE CASCADE,
+    CONSTRAINT fk_messages_receiver_email FOREIGN KEY (receiver_email) REFERENCES user_login(user_email) ON DELETE CASCADE,
     FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE SET NULL,
     
     -- Indexes for performance
@@ -237,6 +249,7 @@ CREATE TABLE IF NOT EXISTS notifications (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     
     -- Indexes for performance
+    CONSTRAINT fk_notifications_user_email FOREIGN KEY (user_email) REFERENCES user_login(user_email) ON DELETE CASCADE,
     INDEX idx_user_email (user_email),
     INDEX idx_notification_type (notification_type),
     INDEX idx_is_read (is_read),

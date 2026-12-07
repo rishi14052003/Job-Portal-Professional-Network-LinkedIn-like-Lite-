@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
+import Activity from './pages/Activity.js';
+import Account from './pages/Account.js';
 import Register from './pages/Register.js';
 import PasswordRecovery from './pages/PasswordRecovery.js';
 import Signin from './pages/Signin.js';
@@ -49,6 +51,10 @@ function RouterApp() {
           } />
           <Route path="/forgot-password" element={<PasswordRecovery key="forgot" />} />
           <Route path="/reset-password" element={<PasswordRecovery key="reset" reset />} />
+          {['messages', 'notifications', 'saved'].map(kind => <Route key={kind} path={'/' + kind} element={
+            <ProtectedRoute requiredRole={kind === 'saved' ? 'freelancer' : undefined}><Activity key={kind} kind={kind} /></ProtectedRoute>
+          } />)}
+          <Route path="/account" element={user.loggedIn ? <Account /> : <Navigate to="/signin" replace />} />
           <Route path="/details" element={<ProtectedRoute><Details /></ProtectedRoute>} />
           <Route path="/company" element={<ProtectedRoute><Company /></ProtectedRoute>} />
           <Route path="/freelancer" element={<ProtectedRoute><Freelancer /></ProtectedRoute>} />

@@ -1,3 +1,4 @@
+import { createRefreshToken, setRefreshCookie } from './sessions.js'
 import bcrypt from 'bcryptjs'
 import db from '../config/db.js'
 import { signToken } from '../middleware/authMiddleware.js'
@@ -37,7 +38,9 @@ export async function registerUser(req, res) {
     await connection.execute('INSERT INTO freelancer_details (user_id) VALUES (?)', [id])
     const userDetails = await readDetails(id, connection)
     const token = signToken(id)
+    const refresh = await createRefreshToken(connection, id, 0)
     await connection.commit()
+    setRefreshCookie(res, refresh)
     return res.status(201).json({ success: true, message: 'User registered successfully', token, user_email: email, userDetails, isNewUser: true, role: null })
   } catch (err) {
     await connection.rollback()
@@ -57,6 +60,7 @@ export async function loginUser(req, res) {
   if (!account) return res.status(404).json({ success: false, message: 'User not registered' })
   if (!await bcrypt.compare(password, account.password)) return res.status(401).json({ success: false, message: 'Incorrect password' })
   const userDetails = await readDetails(account.id)
+  setRefreshCookie(res, await createRefreshToken(db, account.id, account.version))
   return res.json({ success: true, message: 'Login successful', token: signToken(account.id, account.version), user_email: account.user_email,
     userDetails, role: userDetails.role, isNewUser: !userDetails.detailsCompleted })
 }

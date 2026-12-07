@@ -4,7 +4,7 @@ import db from '../config/db.js'
 
 if (!process.env.JWT_SECRET) throw new Error('Set JWT_SECRET before starting the API')
 
-export const signToken = (id, version = 0) => jwt.sign({ id, version }, process.env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '1h' })
+export const signToken = (id, version = 0) => jwt.sign({ id, version }, process.env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '15m' })
 
 export async function protect(req, res, next) {
   const token = req.headers.authorization?.match(/^Bearer (\S+)$/i)?.[1]
@@ -15,7 +15,8 @@ export async function protect(req, res, next) {
     id = claims.id
     version = claims.version ?? 0
     if (!Number.isSafeInteger(id) || id < 1) throw new Error('Invalid account')
-  } catch {
+  } catch (error) {
+    if (error.name === 'TokenExpiredError') return res.status(401).json({ code: 'ACCESS_EXPIRED', message: 'Access token expired.' })
     return res.status(401).json({ message: 'Sign in to continue.' })
   }
   const [accounts] = await db.execute(

@@ -1,21 +1,31 @@
 import db from '../config/db.js'
 
-export const createJob = async (req, res, next) => {
-  try {
-    const { title, description, location } = req.body;
-    if (!title || !description || !location)
-      return res.status(400).json({ success: false, message: 'Missing required fields' });
+const jobTypes = ['full-time', 'part-time', 'contract', 'freelance', 'internship']
+const experienceLevels = ['entry', 'mid', 'senior', 'executive']
 
-    await db.execute(
-      'INSERT INTO jobs (company_id, user_email, title, description, location) VALUES (?, ?, ?, ?, ?)',
-      [req.user.id, req.user.user_email, title, description, location]
-    );
+function jobFields(body = {}) {
+  const { title, description, location, job_type, salary_range, experience_level, remote_work } = body
+  if (![title, description, location].every(value => typeof value === 'string' && value.trim())) return null
+  if (job_type !== undefined && !jobTypes.includes(job_type)) return null
+  if (experience_level !== undefined && !experienceLevels.includes(experience_level)) return null
+  if (salary_range != null && (typeof salary_range !== 'string' || salary_range.length > 100)) return null
+  if (remote_work !== undefined && ![true, false, 0, 1].includes(remote_work)) return null
+  const fields = { title: title.trim(), description: description.trim(), location: location.trim() }
+  if (job_type !== undefined) fields.job_type = job_type
+  if (experience_level !== undefined) fields.experience_level = experience_level
+  if (salary_range !== undefined) fields.salary_range = salary_range || null
+  if (remote_work !== undefined) fields.remote_work = Number(remote_work)
+  return fields
+}
 
-    return res.status(201).json({ success: true, message: 'Job posted successfully' });
-  } catch (err) {
-    next(err);
-  }
-};
+export async function createJob(req, res) {
+  const fields = jobFields(req.body)
+  if (!fields) return res.status(400).json({ message: 'Invalid job posting fields.' })
+  fields.company_id = req.user.id
+  const columns = Object.keys(fields)
+  await db.execute(`INSERT INTO jobs (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`, Object.values(fields))
+  return res.status(201).json({ success: true, message: 'Job posted successfully' })
+}
 
 export const getAllJobs = async (req, res, next) => {
   try {
@@ -44,7 +54,7 @@ export const getAllJobs = async (req, res, next) => {
     }
 
     const query = `
-      SELECT jp.id, jp.title, jp.description, jp.location, UNIX_TIMESTAMP(jp.created_at) * 1000 AS postedAt, jp.company_id, ud.company_name AS companyName
+      SELECT jp.id, jp.title, jp.description, jp.location, jp.job_type, jp.salary_range, jp.experience_level, jp.remote_work, UNIX_TIMESTAMP(jp.created_at) * 1000 AS postedAt, jp.company_id, ud.company_name AS companyName
       FROM jobs jp
       LEFT JOIN user_details ud ON jp.company_id = ud.user_id
       ORDER BY jp.created_at ASC, jp.id ASC
@@ -62,14 +72,13 @@ export const getAllJobs = async (req, res, next) => {
       jobs,
     });
   } catch (err) {
-    console.error(err);
     next(err);
   }
 };
 
 export async function getCompanyJobs(req, res) {
     const [jobs] = await db.execute(
-        `SELECT j.id, j.title, j.description, j.location, j.company_id, d.company_name AS companyName,
+        `SELECT j.id, j.title, j.description, j.location, j.job_type, j.salary_range, j.experience_level, j.remote_work, j.company_id, d.company_name AS companyName,
           (SELECT COUNT(*) FROM job_applications a WHERE a.job_id = j.id AND a.status <> 'withdrawn') AS applicantCount,
           (SELECT COUNT(*) FROM job_applications a WHERE a.job_id = j.id AND a.status = 'pending') AS pendingCount
          FROM jobs j LEFT JOIN user_details d ON d.user_id = j.company_id
@@ -147,39 +156,43 @@ export const getCompanyApplicants = async (req, res, next) => {
     }
 }
 
-export const respondToApplication = async (req, res, next) => {
-    try {
-        const { applicationId } = req.params
-        const { action } = req.body
-        if (!['accept', 'reject'].includes(action)) return res.status(400).json({ success: false, message: 'Invalid action' })
-
-        const status = action === 'accept' ? 'accepted' : 'rejected'
-        const [result] = await db.execute(
-            "UPDATE job_applications a JOIN jobs j ON j.id = a.job_id SET a.status = ? WHERE a.id = ? AND j.company_id = ? AND a.status IN ('pending', 'reviewing')",
-            [status, applicationId, req.user.id]
-        )
-        if (!result.affectedRows) {
-            const [rows] = await db.execute('SELECT a.status FROM job_applications a JOIN jobs j ON j.id = a.job_id WHERE a.id = ? AND j.company_id = ?', [applicationId, req.user.id])
-            if (!rows.length) return res.status(404).json({ success: false, message: 'Application not found' })
-            if (rows[0].status !== status) return res.status(409).json({ success: false, message: 'Application status has already changed.' })
-        }
-
-        return res.status(200).json({ success: true, status, message: `Application ${status} successfully` })
-    } catch (err) {
-        next(err)
+export async function respondToApplication(req, res) {
+  const { action } = req.body
+  if (!['accept', 'reject'].includes(action)) return res.status(400).json({ message: 'Invalid action' })
+  const status = action === 'accept' ? 'accepted' : 'rejected'
+  const connection = await db.getConnection()
+  try {
+    await connection.beginTransaction()
+    const [rows] = await connection.execute(
+      'SELECT a.id, a.status, a.user_email, j.title FROM job_applications a JOIN jobs j ON j.id = a.job_id WHERE a.id = ? AND j.company_id = ? FOR UPDATE',
+      [req.params.applicationId, req.user.id])
+    const application = rows[0]
+    if (!application || (!['pending', 'reviewing'].includes(application.status) && application.status !== status)) {
+      await connection.rollback()
+      return application ? res.status(409).json({ message: 'Application status has already changed.' }) : res.status(404).json({ message: 'Application not found' })
     }
+    if (application.status !== status) {
+      await connection.execute('UPDATE job_applications SET status = ? WHERE id = ?', [status, application.id])
+      await connection.execute(
+        "INSERT INTO notifications (user_email, title, message, notification_type, related_id) VALUES (?, ?, ?, 'application_update', ?)",
+        [application.user_email, 'Application ' + status, `Your application for ${application.title} was ${status}.`, application.id])
+    }
+    await connection.commit()
+    return res.json({ success: true, status, message: `Application ${status} successfully` })
+  } catch (error) {
+    await connection.rollback()
+    throw error
+  } finally { connection.release() }
 }
 
-export const updateJob = async (req, res, next) => {
-    try {
-        const { jobId } = req.params
-        const { title, description, location } = req.body
-        const [result] = await db.execute('UPDATE jobs SET title = ?, description = ?, location = ? WHERE id = ? AND company_id = ?', [title, description, location, jobId, req.user.id])
-        if (!result.affectedRows) return res.status(404).json({ success: false, message: 'Job not found' })
-        return res.status(200).json({ success: true, message: 'Job updated successfully' })
-    } catch (err) {
-        next(err)
-    }
+export async function updateJob(req, res) {
+  const fields = jobFields(req.body)
+  if (!fields) return res.status(400).json({ message: 'Invalid job posting fields.' })
+  const assignments = Object.keys(fields).map(column => column + ' = ?')
+  const [result] = await db.execute(`UPDATE jobs SET ${assignments.join(', ')} WHERE id = ? AND company_id = ?`,
+    [...Object.values(fields), req.params.jobId, req.user.id])
+  if (!result.affectedRows) return res.status(404).json({ success: false, message: 'Job not found' })
+  return res.json({ success: true, message: 'Job updated successfully' })
 }
 
 export const deleteJob = async (req, res, next) => {
@@ -197,7 +210,7 @@ export const getApplicationsByFreelancer = async (req, res, next) => {
     try {
         const { user_email } = req.user
         const [applications] = await db.execute(
-            `SELECT ja.id AS applicationId, ja.status, ja.job_id, jp.title, jp.description, ud.company_name AS companyName, jp.location, UNIX_TIMESTAMP(jp.created_at) * 1000 AS postedAt
+            `SELECT ja.id AS applicationId, ja.status, ja.job_id, jp.title, jp.description, ud.company_name AS companyName, jp.location, jp.job_type, jp.salary_range, jp.experience_level, jp.remote_work, UNIX_TIMESTAMP(jp.created_at) * 1000 AS postedAt
             FROM job_applications ja
             JOIN jobs jp ON ja.job_id = jp.id
             LEFT JOIN user_details ud ON jp.company_id = ud.user_id
