@@ -4,7 +4,7 @@
 
 ![Workaholic Logo](https://img.shields.io/badge/Workaholic-Professional%20Portal-blue?style=for-the-badge&logo=linkedin)
 ![React](https://img.shields.io/badge/React-18-blue?style=for-the-badge&logo=react)
-![Node.js](https://img.shields.io/badge/Node.js-18-green?style=for-the-badge&logo=node.js)
+![Node.js](https://img.shields.io/badge/Node.js-22-green?style=for-the-badge&logo=node.js)
 ![MySQL](https://img.shields.io/badge/MySQL-8.0-orange?style=for-the-badge&logo=mysql)
 ![License](https://img.shields.io/badge/License-ISC-green?style=for-the-badge)
 
@@ -58,7 +58,7 @@ Workaholic isn't just another job board - it's a comprehensive professional netw
 ### ⚙️ Backend (Node.js & Express)
 ```javascript
 {
-  "runtime": "Node.js 18+",
+  "runtime": "Node.js 22+",
   "framework": "Express 5",
   "database": "MySQL 8.0",
   "authentication": "JWT",
@@ -77,7 +77,7 @@ Workaholic isn't just another job board - it's a comprehensive professional netw
 ## 🚀 Quick Start
 
 ### 📋 Prerequisites
-- **Node.js** 16+ and npm
+- **Node.js** 22+ and npm
 - **MySQL** 8.0+
 - **Git** for version control
 
@@ -224,6 +224,36 @@ For deployment, set `FRONTEND_URL` to the public HTTPS origin of the React app a
 
 Reset links expire after 30 minutes. Each new request replaces the previous link for that account. The database stores a SHA-256 digest of the random token. A successful reset consumes it, updates the bcrypt password hash and revokes earlier sessions in one database statement. A valid email submission receives the same response for an existing or unknown account. The API limits requests per client IP per 15 minutes (10 link requests and 20 reset submissions). Limits are in memory per API process. When deploying behind a reverse proxy, configure Express to trust only your known proxy hops so IP limits reflect the client.
 
+## Professional network release
+
+The new screens are Feed, My Network, search, public profiles and threaded messages. Account settings links to the public profile editor. Invitations, likes, comments and application decisions are scoped to the signed-in account. Members can read their existing conversations after disconnecting. Sending a new message requires an accepted connection.
+
+### Upgrade and image storage
+
+Use Node.js 22 LTS or newer. Install backend dependencies with `npm ci`. For an existing database, apply the prior sessions and job owners migration first. Pause writes, back up the database and run [the network migration](migrations/2026-12-07-professional-network.sql) in the application database before deploying both apps. Fresh installations use `database-setup.sql`. The database migration account needs table, routine and trigger privileges. Existing messages are assigned to conversations and existing notifications are linked to their account IDs.
+
+Set these on the backend for uploads:
+
+| Variable | Value |
+| --- | --- |
+| `S3_BUCKET` | Private bucket for profile photos and post images |
+| `S3_REGION` | AWS region or `auto` for Cloudflare R2 |
+| `S3_ENDPOINT` | R2 account endpoint or omit for AWS S3 |
+| `S3_ACCESS_KEY` and `S3_SECRET_KEY` | Bucket-scoped credentials or use an AWS role |
+
+Allow the frontend origin to PUT objects with the `Content-Type` header in bucket CORS. Give the backend permission to read, write and delete objects. Expire abandoned objects under `staging/` after one day. The browser uploads JPEG, PNG or WebP files up to 5 MiB through five-minute signed URLs. The API verifies the image and stores a normalized copy under a new key. Read URLs expire after 15 minutes. Replaced photos and images belonging to deleted accounts or posts are queued for cleanup.
+
+### API entry points
+
+| Feature | Entry points |
+| --- | --- |
+| Profiles | Public `GET /api/users/profile/:userId`. Edit your profile at `PUT /api/users/profile`. Experience, education, photo uploads and skill endorsements are under `/api/users`. |
+| Connections | `/api/connections` lists accepted connections. `/pending`, `/sent`, `/suggestions` and `/status/:userId` provide the other network views. |
+| Feed | `/api/posts/feed` and `/api/posts/user/:userId` return a `nextCursor`. Posts support public or connections-only visibility, images, likes, comments, one level of replies and reposts. |
+| Notifications | `/api/notifications` returns 20 items ordered newest first. Use `before` for older items. Individual read, read-all and unread-count routes are available. Read items older than 90 days are cleaned up hourly. |
+| Search | `/api/search?q=...` previews five people and five jobs. `/users` and `/jobs` under that path offer pagination. Job filters include type, experience level, location and remote availability. |
+| Messages | `POST /api/messages/conversations` takes `userId`. The conversations endpoint lists threads. Each thread supports reading, sending and marking messages read. Use `before` for older messages. |
+
 ## December 7 database upgrade
 
 For existing installations, pause API writes and apply [the sessions and job ownership migration](migrations/2026-12-07-sessions-and-job-owners.sql) in the application database before starting this API version. New installations use `database-setup.sql`. The migration backfills missing job owner IDs from matching accounts and stops on unresolved ownership. Foreign keys also require existing application, saved job, message and notification emails to belong to accounts. Resolve any reported inconsistencies before retrying. The migration can be rerun.
@@ -242,9 +272,9 @@ Registration and login issue a 15-minute bearer token and a rotating HttpOnly re
 | `POST` or `DELETE /api/jobs/:jobId/save` | Save or remove a job. |
 | `GET /api/users/notifications` | List the account's application decisions. |
 | `PUT /api/users/notifications/:id/read` | Mark a notification as read. |
-| `GET` or `POST /api/users/messages` | Read your messages or send `{ applicationId, message }` to the other party on an application. |
+| `GET` or `POST /api/users/messages` | Read your messages or send `{ applicationId, message }` to a connected member on an application. |
 
-The three activity lists return up to 50 records newest first. Use the last record's ID as the exclusive `before` cursor. Creating or updating a posting accepts `job_type`, `salary_range`, `experience_level` and `remote_work`. Existing clients can omit these fields when editing a posting.
+The saved jobs and legacy message lists return up to 50 records newest first. Notifications return up to 20. Use the last record's ID as the exclusive `before` cursor. Creating or updating a posting accepts `job_type`, `salary_range`, `experience_level` and `remote_work`. Existing clients can omit these fields when editing a posting.
 
 The API writes structured JSON logs to stdout. Set `LOG_LEVEL` to control verbosity. Request logs include the route pattern, status, duration and a request ID. Credentials, request bodies and query strings are excluded.
 

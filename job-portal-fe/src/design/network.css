@@ -1,0 +1,108 @@
+.social {
+  width: min(100% - 2rem, 800px);
+  margin: 2rem auto;
+  color: #182d36;
+}
+.social h1,
+.social h2 {
+  margin: 1.1rem 0 0.65rem;
+}
+.social header,
+.social section,
+.social-card,
+.social > form,
+.social > article {
+  background: white;
+  border: 1px solid #d9e3e6;
+  border-radius: 0.8rem;
+  margin: 0.8rem 0;
+  padding: clamp(1rem, 3vw, 1.5rem);
+}
+.social article {
+  padding: 0.8rem 0;
+  border-bottom: 1px solid #e2e8eb;
+  overflow-wrap: anywhere;
+}
+.social p {
+  white-space: pre-wrap;
+  margin: 0.45rem 0;
+}
+.social label,
+.thread-layout aside button {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0.6rem 0;
+}
+.social label:has(input[type='checkbox']) {
+  display: block;
+}
+.social input:not([type='checkbox']),
+.social select,
+.social textarea {
+  width: 100%;
+  padding: 0.65rem;
+  border: 1px solid #a6b7bf;
+  border-radius: 0.4rem;
+  font: inherit;
+}
+.social textarea {
+  min-height: 5rem;
+}
+.social button {
+  cursor: pointer;
+  font: inherit;
+  color: #164459;
+  background: #eff6f8;
+  border: 1px solid #c1d4dc;
+  padding: 0.45rem 0.8rem;
+  border-radius: 0.5rem;
+}
+.social button[aria-pressed='true'],
+.social button[type='submit'] {
+  background: #154858;
+  color: white;
+}
+.social button:disabled {
+  opacity: 0.6;
+}
+.social-actions,
+.social-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin: 0.8rem 0;
+}
+.social small {
+  display: block;
+}
+.member-photo {
+  width: 5.5rem;
+  height: 5.5rem;
+  object-fit: cover;
+  border-radius: 50%;
+}
+.member-photo.small {
+  width: 2.5rem;
+  height: 2.5rem;
+}
+.post-image {
+  max-width: 100%;
+  max-height: 32rem;
+}
+.social .reply {
+  margin-left: 1.5rem;
+}
+.social .thread-layout {
+  display: grid;
+  grid-template-columns: minmax(10rem, 1fr) 2fr;
+  gap: 1rem;
+}
+.thread-layout aside button {
+  width: 100%;
+  text-align: left;
+}
+@media (max-width: 640px) {
+  .social .thread-layout {
+    grid-template-columns: 1fr;
+  }
+}

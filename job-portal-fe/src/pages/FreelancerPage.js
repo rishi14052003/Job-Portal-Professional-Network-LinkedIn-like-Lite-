@@ -162,7 +162,7 @@ export default function FreelancerPage({ selectedJobId }) {
 
 	const applicationActions = application => (
 		<div className="fl-applied-actions">
-			{application.applicationId && <Link to={'/messages?application=' + application.applicationId}>Message employer</Link>}
+			{application.company_id && <Link to={'/people/' + application.company_id}>Employer profile</Link>}
       <span className={`status-badge status-${application.status}`}>
 				Application {statusLabel(application.status)}
 			</span>

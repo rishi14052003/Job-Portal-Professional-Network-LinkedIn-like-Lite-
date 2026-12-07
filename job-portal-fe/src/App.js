@@ -1,6 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
+import './design/network.css';
+import Feed from './pages/SocialFeed.jsx';
+import Network from './pages/Network.jsx';
+import MemberSearch from './pages/MemberSearch.jsx';
+import PublicProfile from './pages/PublicProfile.jsx';
+import Conversations from './pages/Conversations.jsx';
 import Activity from './pages/Activity.js';
 import Account from './pages/Account.js';
 import Register from './pages/Register.js';
@@ -51,7 +57,12 @@ function RouterApp() {
           } />
           <Route path="/forgot-password" element={<PasswordRecovery key="forgot" />} />
           <Route path="/reset-password" element={<PasswordRecovery key="reset" reset />} />
-          {['messages', 'notifications', 'saved'].map(kind => <Route key={kind} path={'/' + kind} element={
+          <Route path="/people/:userId" element={<PublicProfile key={location.pathname}/>} />
+          <Route path="/feed" element={<ProtectedRoute><Feed/></ProtectedRoute>} />
+          <Route path="/network" element={<ProtectedRoute><Network/></ProtectedRoute>} />
+          <Route path="/search" element={<ProtectedRoute><MemberSearch/></ProtectedRoute>} />
+          <Route path="/messages" element={<ProtectedRoute><Conversations/></ProtectedRoute>} />
+          {['notifications', 'saved'].map(kind => <Route key={kind} path={'/' + kind} element={
             <ProtectedRoute requiredRole={kind === 'saved' ? 'freelancer' : undefined}><Activity key={kind} kind={kind} /></ProtectedRoute>
           } />)}
           <Route path="/account" element={user.loggedIn ? <Account /> : <Navigate to="/signin" replace />} />

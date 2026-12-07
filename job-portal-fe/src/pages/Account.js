@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import React, { useState } from 'react';
 import { useDispatch } from 'react-redux';
 import api from '../utils/axiosInstance.js';
@@ -19,7 +20,7 @@ export default function Account() {
       setBusy(false);
     }
   }
-  return <section className="fl-panel"><h1>Account settings</h1>
+  return <section className="fl-panel"><h1>Account settings</h1><Link to='/people/me'>View and edit public profile</Link>
     <details><summary>Delete account</summary><p>Permanently delete your profile, postings, applications and messages.</p>
       <form onSubmit={remove}><label>Current password <input type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} /></label>
         <button type="submit" disabled={busy}>Permanently delete my account</button>

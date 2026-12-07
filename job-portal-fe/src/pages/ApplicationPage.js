@@ -173,7 +173,7 @@ export default function ApplicationPage({ jobId }) {
                     <div><BriefcaseBusiness size={17} /><div><span>Applied for</span><strong>{selected.jobTitle}</strong></div></div>
                     <div><Mail size={17} /><div><span>Email</span><a href={`mailto:${selected.user_email}`}>{selected.user_email}</a></div></div>
                   </div>
-                  <Link to={'/messages?application=' + selected.applicationId}>Message applicant</Link>
+                  <Link to={'/people/' + selected.applicantId}>Applicant profile</Link>
                   <h3>Skills &amp; experience</h3>
                   {skills.length ? <ul className="inbox-skills">{skills.map((skill, i) => <li key={i}>
                     {skill.skills || skill.skill}{skill.experience != null && skill.experience !== '' && <span> · {skill.experience} {Number(skill.experience) === 1 ? 'yr' : 'yrs'}</span>}

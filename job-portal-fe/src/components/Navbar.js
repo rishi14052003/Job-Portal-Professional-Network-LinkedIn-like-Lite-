@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import api from '../utils/axiosInstance.js';
+import React, { useEffect, useState } from 'react';
 import { signOut } from '../utils/axiosInstance.js';
 import { Search, Users, MessageSquare, Bell, Home, User } from 'lucide-react';
 import { useSelector } from 'react-redux';
@@ -22,6 +23,17 @@ export default function Navbar() {
     catch { setLogoutError('Could not sign out. Please retry.'); }
   };
 
+  const [counts,setCounts]=useState([0,0]);
+  useEffect(()=>{
+    if (!user.loggedIn) return;
+    const controller=new AbortController();
+    const refresh=()=>Promise.all(['/messages/unread-count','/notifications/unread-count'].map(url=>api.get(url,{signal:controller.signal})))
+      .then(results=>{if(!controller.signal.aborted)setCounts(results.map(r=>r.data.unread));}).catch(()=>{});
+    refresh();
+    const timer=setInterval(refresh,30000);
+    window.addEventListener('network-change',refresh);
+    return ()=>{controller.abort();clearInterval(timer);window.removeEventListener('network-change',refresh);};
+  },[location.pathname,user.loggedIn,user.user_email]);
   if (!user.loggedIn) {
     return null;
   }
@@ -33,14 +45,15 @@ export default function Navbar() {
           <div className="navbar-brand" onClick={() => handleNavigation('/')}>
             <span className="brand-text">Workaholic</span>
           </div>
-          <div className="navbar-search">
+          <form className="navbar-search" role="search" onSubmit={e=>{e.preventDefault();navigate('/search?q='+encodeURIComponent(e.currentTarget.elements.q.value.trim()));}}>
             <Search className="search-icon" size={20} />
             <input
               type="text"
+              name="q" minLength={2} required aria-label="Search for jobs, companies or people"
               placeholder="Search for jobs, companies or people"
               className="search-input"
             />
-          </div>
+          </form>
         </div>
 
         <div className="navbar-center">
@@ -52,18 +65,19 @@ export default function Navbar() {
             <Home size={20} />
             <span>Home</span>
           </NavLink>
-          <div className="nav-item">
+          <NavLink to="/feed" className="nav-item">Feed</NavLink>
+          <NavLink to="/network" className="nav-item">
             <Users size={20} />
             <span>My Network</span>
-          </div>
+          </NavLink>
           <JobsDropdown key={location.key} user={user} />
           <NavLink to="/messages" className="nav-item">
             <MessageSquare size={20} />
-            <span>Messaging</span>
+            <span>Messaging{counts[0]>0 && ' ('+counts[0]+')'}</span>
           </NavLink>
           <NavLink to="/notifications" className="nav-item">
             <Bell size={20} />
-            <span>Notifications</span>
+            <span>Notifications{counts[1]>0 && ' ('+counts[1]+')'}</span>
           </NavLink>
           <NavLink
             to={user.detailsCompleted ? (user.role === 'company' ? '/company' : '/freelancer') : '/details'}
